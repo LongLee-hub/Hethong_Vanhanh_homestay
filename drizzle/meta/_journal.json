@@ -225,6 +225,13 @@
       "when": 1795435575779,
       "tag": "0030_ignored_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795536000000,
+      "tag": "0031_area_checks",
+      "breakpoints": true
     }
   ]
 }

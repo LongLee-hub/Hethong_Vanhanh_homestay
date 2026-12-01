@@ -2,7 +2,7 @@
 // Ảnh nằm trong bucket private; chỉ người xem được bản ghi chứa ảnh mới xem được ảnh.
 import { arrayContains, eq, or } from "drizzle-orm";
 import type { DB } from "../db";
-import { attendance, bookings, expenses, facilityIssues, tasks } from "../db/schema";
+import { areaChecks, attendance, bookings, expenses, facilityIssues, tasks } from "../db/schema";
 import { onShiftAt } from "./tasks";
 import { SAMPLE_FOLDER } from "./checklists";
 import { allowedPropertyIds, can, type SessionUser } from "../auth/access";
@@ -28,6 +28,9 @@ export async function canViewPhoto(db: DB, user: SessionUser, stored: string): P
   // Ảnh nghiệm thu công việc / checklist dọn phòng: người xem được cơ sở, hoặc người đang có ca ở đó (ca hỗ trợ)
   const [tk] = await db.select({ propertyId: tasks.propertyId }).from(tasks).where(arrayContains(tasks.photoUrls, [stored])).limit(1);
   if (tk) return can(user, "workTask") && ((await allowedPropertyIds(db, user)).includes(tk.propertyId) || (await onShiftAt(db, user.id, tk.propertyId)));
+  // Ảnh checklist công việc chung (khu vực chung, giặt sấy, kho amenities): như ảnh checklist dọn phòng
+  const [ac] = await db.select({ propertyId: areaChecks.propertyId }).from(areaChecks).where(arrayContains(areaChecks.photoUrls, [stored])).limit(1);
+  if (ac) return can(user, "workTask") && ((await allowedPropertyIds(db, user)).includes(ac.propertyId) || (await onShiftAt(db, user.id, ac.propertyId)));
   const [is] = await db.select({ propertyId: facilityIssues.propertyId, by: facilityIssues.reportedById }).from(facilityIssues).where(eq(facilityIssues.photoUrl, stored)).limit(1);
   if (is) return is.by === user.id || (can(user, "workTask") && (await allowedPropertyIds(db, user)).includes(is.propertyId));
   return false;

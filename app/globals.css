@@ -537,6 +537,42 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .clean-issues p { margin: 0; }
 .clean-issues input[type="text"], .clean-issues select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-height: 36px; }
 .clean-issues .grow { flex: 1; min-width: 0; }
+
+/* Tổng quan buồng phòng (/don-dep): hai con số lớn, dải ô phòng theo trạng thái, ba khu công việc chung */
+.hk-tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.hk-count { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: .9rem; }
+.hk-count:hover { border-color: var(--ink); }
+.hk-num { font-family: var(--f-display); font-size: 1.5rem; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.hk-num b { font-size: 2.4rem; font-weight: 700; color: var(--ink); }
+.hk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.hk-panel > header { margin-bottom: 12px; }
+.hk-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.hk-strip a { display: grid; place-items: center; min-height: 48px; padding: 4px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: .92rem; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); font-variant-numeric: tabular-nums; }
+.hk-strip a[data-state="doing"] { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
+.hk-strip a[data-state="urgent"] { background: var(--neg); border-color: var(--neg); color: #fff; }
+.hk-strip a[data-state="missed"] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.hk-strip a[data-state="done"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.hk-strip a:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.hk-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.hk-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.hk-legend li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--line); background: var(--surface); }
+.hk-legend li[data-state="doing"]::before { background: var(--gold-soft); border-color: var(--gold); }
+.hk-legend li[data-state="urgent"]::before { background: var(--neg); border-color: var(--neg); }
+.hk-legend li[data-state="done"]::before { background: var(--accent); border-color: var(--accent); }
+.hk-sub { font-size: .92rem; margin: 20px 0 8px; color: var(--muted); font-weight: 600; }
+.hk-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hk-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; min-height: 60px; }
+.hk-row:hover { border-color: var(--ink); }
+.hk-row-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.hk-row-main b { font-size: 1.02rem; }
+.hk-area { min-height: 88px; }
+.hk-area[data-state="done"] { background: var(--accent-soft); border-color: var(--accent); }
+.hk-bar { height: 6px; margin-top: 6px; }
+.hk-done { margin: 16px 0 0; font-weight: 600; }
+.hk-more { width: 100%; justify-content: center; margin-top: 12px; }
+.ck-types { margin-bottom: 12px; }
+.hk-grid + .inbox { margin-top: 24px; }
+.hk-grid ~ .push-card { margin-top: 16px; }
 .clean-issue-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .clean-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
 .clean-days a { display: grid; justify-items: center; gap: 0; padding: 8px 2px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: .82rem; }

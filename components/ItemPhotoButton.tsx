@@ -4,9 +4,11 @@ import { useActionState, useRef } from "react";
 
 type State = { ok: boolean; error?: string } | null;
 
-export function ItemPhotoButton({ action, taskId, index, item, taken }: {
+export function ItemPhotoButton({ action, taskId, extra, index, item, taken }: {
   action: (s: State, f: FormData) => Promise<State>;
-  taskId: string;
+  taskId?: string;
+  /** Trường ẩn khác gửi kèm (checklist công việc chung gửi cơ sở và khu thay cho taskId). */
+  extra?: Record<string, string>;
   index: number;
   item: string;
   taken: boolean;
@@ -39,7 +41,8 @@ export function ItemPhotoButton({ action, taskId, index, item, taken }: {
 
   return (
     <form ref={form} action={run} className="clean-photo">
-      <input type="hidden" name="taskId" value={taskId} />
+      {taskId && <input type="hidden" name="taskId" value={taskId} />}
+      {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="index" value={index} />
       <label className={`clean-shot ${taken ? "taken" : "need"}`} aria-busy={pending}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

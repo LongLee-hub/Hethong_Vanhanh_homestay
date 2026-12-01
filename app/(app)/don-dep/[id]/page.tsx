@@ -18,7 +18,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
   try {
     data = await cleaningTask(getDb(), user, id);
   } catch (e) {
-    if (e instanceof HttpError) return <div className="empty">{e.message}<Link className="btn" href="/don-dep">Về danh sách phòng</Link></div>;
+    if (e instanceof HttpError) return <div className="empty">{e.message}<Link className="btn" href="/don-dep/phong">Về danh sách phòng</Link></div>;
     throw e;
   }
   const { task, propertyName, room, checklist, blocker } = data;
@@ -29,7 +29,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
 
   return (
     <>
-      <Link className="clean-back" href={`/don-dep?p=${task.propertyId}`}>← Phòng hôm nay</Link>
+      <Link className="clean-back" href={`/don-dep/phong?p=${task.propertyId}`}>← Phòng hôm nay</Link>
       <div className="topbar clean-head">
         <div className="clean-head-title">
           <h1>Phòng {name}</h1>

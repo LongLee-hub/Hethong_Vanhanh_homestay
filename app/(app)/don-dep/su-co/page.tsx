@@ -99,7 +99,7 @@ export default async function ReportIssue({ searchParams }: { searchParams: Prom
           </ul>
         </>
       )}
-      <p className="small muted"><Link href={`/don-dep?p=${pid}`}>Về danh sách phòng hôm nay</Link></p>
+      <p className="small muted"><Link href={`/don-dep?p=${pid}`}>Về tổng quan hôm nay</Link></p>
     </>
   );
 }

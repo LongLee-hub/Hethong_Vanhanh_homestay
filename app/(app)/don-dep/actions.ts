@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
 import { uploadPhoto } from "@/lib/storage";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
+import { completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
 import { assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
@@ -14,7 +15,7 @@ const file = (f: FormData, name: string) => {
   return v instanceof File && v.size > 0 ? v : null;
 };
 const refresh = (taskId?: string) => {
-  revalidatePath("/don-dep");
+  revalidatePath("/don-dep", "layout");
   if (taskId) revalidatePath(`/don-dep/${taskId}`);
   revalidatePath("/daily-report");
   revalidatePath("/tasks");
@@ -91,4 +92,35 @@ export async function testPushAction(): Promise<{ ok: boolean; error?: string; i
   const r = await notifyUsers(getDb(), [user.id], { key: `TEST:${Date.now()}`, title: "Thông báo thử", body: "Điện thoại này sẽ nhận cảnh báo dọn phòng.", url: "/don-dep" }, sender);
   revalidatePath("/don-dep");
   return r.pushed ? { ok: true, info: "Đã gửi, kiểm tra thông báo trên điện thoại" } : { ok: false, error: "Chưa có máy nào bật nhận thông báo cho tài khoản này" };
+}
+
+// ---------- Công việc chung: khu vực chung, giặt sấy, kho amenities ----------
+const areaArgs = (f: FormData) => [String(f.get("propertyId")), String(f.get("area"))] as const;
+
+export async function toggleAreaItemAction(f: FormData) {
+  const user = await requireUser();
+  const [p, a] = areaArgs(f);
+  await toggleAreaItem(getDb(), user, p, a, Number(f.get("index")), f.get("done") === "1");
+  revalidatePath("/don-dep", "layout");
+}
+
+export async function areaPhotoAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  const [p, a] = areaArgs(f);
+  const r = await action(async () => {
+    const photo = file(f, "photo");
+    if (!photo) throw badRequest("Chưa có ảnh");
+    await setAreaPhoto(getDb(), user, p, a, Number(f.get("index")), await uploadPhoto(photo, "area-checks"));
+  });
+  revalidatePath("/don-dep", "layout");
+  return r;
+}
+
+export async function completeAreaAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  const [p, a] = areaArgs(f);
+  const r = await action(() => completeArea(getDb(), user, p, a));
+  revalidatePath("/don-dep", "layout");
+  revalidatePath("/daily-report");
+  return r;
 }

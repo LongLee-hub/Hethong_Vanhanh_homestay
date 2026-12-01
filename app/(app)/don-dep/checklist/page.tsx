@@ -1,4 +1,4 @@
-// Sửa checklist dọn phòng: thêm, sửa, xoá, đổi thứ tự mục; gắn ảnh mẫu và hướng dẫn cho từng mục.
+// Sửa checklist dọn phòng và checklist công việc chung (khu vực chung, giặt sấy, kho amenities): thêm, sửa, xoá, đổi thứ tự mục; gắn ảnh mẫu và hướng dẫn cho từng mục.
 // Một checklist mặc định cho mọi cơ sở (Admin sửa); cơ sở cần khác thì tạo checklist riêng (Admin hoặc Quản lý cơ sở đó).
 import Link from "next/link";
 import { getDb } from "@/lib/db";
@@ -9,16 +9,17 @@ import { PhotoInput } from "@/components/PhotoInput";
 import { requireUser } from "@/lib/server";
 import { visibleProperties } from "@/lib/queries";
 import { photoHref } from "@/lib/storage";
-import { canEditDefault, effectiveTemplate, MAX_STEPS, propertiesWithOwnTemplate, type ChecklistStep } from "@/lib/services/checklists";
+import { canEditDefault, CHECKLIST_TYPES, checklistTypeName, effectiveTemplate, isChecklistType, MAX_STEPS, propertiesWithOwnTemplate, type ChecklistStep, type ChecklistType } from "@/lib/services/checklists";
 import { CleanNav } from "../nav";
 import { addStepAction, createOwnAction, deleteOwnAction, moveStepAction, removeStepAction, updateStepAction } from "./actions";
 
 const DEFAULT = "mac-dinh";
 
-function StepFields({ s, scope }: { s?: ChecklistStep; scope: string }) {
+function StepFields({ s, scope, type }: { s?: ChecklistStep; scope: string; type: ChecklistType }) {
   return (
     <>
       <input type="hidden" name="propertyId" value={scope} />
+      <input type="hidden" name="type" value={type} />
       {s && <input type="hidden" name="stepId" value={s.id} />}
       <label className="field full">
         <span>Tên việc</span>
@@ -30,7 +31,7 @@ function StepFields({ s, scope }: { s?: ChecklistStep; scope: string }) {
       </label>
       <label className="check-item full">
         <input type="checkbox" name="needPhoto" value="1" defaultChecked={s ? s.needPhoto : true} />
-        <span>Bắt buộc chụp ảnh mục này mới hoàn thành được phòng</span>
+        <span>Bắt buộc chụp ảnh mục này mới hoàn thành được {type === "CLEANING" ? "phòng" : "khu"}</span>
       </label>
       <PhotoInput name="sample" label={s?.sample ? "Đổi ảnh mẫu" : "Ảnh mẫu (không bắt buộc): ảnh phòng làm đúng chuẩn để nhân viên làm theo"} />
       {s?.sample && (
@@ -49,11 +50,14 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const db = getDb();
   const props = await visibleProperties(db, user);
-  const own = await propertiesWithOwnTemplate(db);
+  const type: ChecklistType = isChecklistType(sp.t) ? sp.t : "CLEANING";
+  const typeName = checklistTypeName(type).toLowerCase();
+  const own = await propertiesWithOwnTemplate(db, type);
   const adminDefault = canEditDefault(user);
   // Admin mở mặc định khi chưa chọn cơ sở; Quản lý mở cơ sở đầu tiên của mình
   const pick = sp.p === DEFAULT ? null : props.find((p) => p.id === sp.p)?.id ?? (adminDefault ? null : props[0]?.id ?? null);
-  const tpl = await effectiveTemplate(db, pick);
+  const tpl = await effectiveTemplate(db, pick, type);
+  const link = (p: string, t: ChecklistType = type) => `/don-dep/checklist?p=${p}${t === "CLEANING" ? "" : `&t=${t}`}`;
   const prop = props.find((p) => p.id === pick);
   const editable = pick ? tpl.own : adminDefault;
   const scope = pick ?? "";
@@ -61,13 +65,17 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
 
   return (
     <>
-      <div className="topbar"><h1>Checklist dọn phòng</h1></div>
+      <div className="topbar"><h1>Checklist</h1></div>
       <CleanNav current="checklist" p={pick ?? undefined} manage />
 
+      <nav className="clean-nav ck-types" aria-label="Loại checklist">
+        {CHECKLIST_TYPES.map((t) => <Link key={t} href={link(pick ?? DEFAULT, t)} aria-current={t === type ? "page" : undefined}>{checklistTypeName(t)}</Link>)}
+      </nav>
+
       <nav className="chips clean-props" aria-label="Chọn checklist">
-        <Link className="chip" aria-pressed={!pick} href={`/don-dep/checklist?p=${DEFAULT}`}>Mặc định</Link>
+        <Link className="chip" aria-pressed={!pick} href={link(DEFAULT)}>Mặc định</Link>
         {props.map((p) => (
-          <Link key={p.id} className="chip" aria-pressed={p.id === pick} href={`/don-dep/checklist?p=${p.id}`}>
+          <Link key={p.id} className="chip" aria-pressed={p.id === pick} href={link(p.id)}>
             {p.name}{own.has(p.id) ? " (riêng)" : ""}
           </Link>
         ))}
@@ -76,22 +84,22 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
       <section className="panel ck-panel">
         <header>
           <div>
-            <h2>{prop ? prop.name : "Checklist mặc định"}</h2>
+            <h2>{prop ? `${checklistTypeName(type)}, ${prop.name}` : `Checklist ${typeName} mặc định`}</h2>
             <p>
               {!prop ? `Dùng cho mọi cơ sở chưa có checklist riêng (hiện ${usingDefault}/${props.length} cơ sở).${adminDefault ? "" : " Chỉ Admin sửa được checklist này."}`
                 : tpl.own ? "Checklist riêng của cơ sở này." : "Cơ sở này đang dùng checklist mặc định."}
-              {" "}Sửa xong áp dụng cho việc dọn mới và các phòng chưa bắt đầu dọn; phòng đang dọn giữ checklist cũ.
+              {" "}{type === "CLEANING" ? "Sửa xong áp dụng cho việc dọn mới và các phòng chưa bắt đầu dọn; phòng đang dọn giữ checklist cũ." : "Sửa xong áp dụng cho các khu chưa bắt đầu làm; khu đang làm dở hôm nay giữ checklist cũ."}
             </p>
           </div>
           {prop && !tpl.own && (
             <ActionForm action={createOwnAction} submit="Tạo checklist riêng" okText="Đã tạo" submitClass="btn" className="row">
-              <input type="hidden" name="propertyId" value={prop.id} />
+              <input type="hidden" name="propertyId" value={prop.id} /><input type="hidden" name="type" value={type} />
             </ActionForm>
           )}
           {prop && tpl.own && (
             <ActionForm action={deleteOwnAction} submit="Bỏ checklist riêng" submitClass="btn sm danger" className="row"
               confirmText={`Xoá checklist riêng của ${prop.name}? Cơ sở sẽ quay về dùng checklist mặc định.`}>
-              <input type="hidden" name="propertyId" value={prop.id} />
+              <input type="hidden" name="propertyId" value={prop.id} /><input type="hidden" name="type" value={type} />
             </ActionForm>
           )}
         </header>
@@ -115,11 +123,11 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
                 {editable && (
                   <div className="ck-move">
                     <form action={moveStepAction}>
-                      <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="stepId" value={s.id} /><input type="hidden" name="dir" value="up" />
+                      <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="type" value={type} /><input type="hidden" name="stepId" value={s.id} /><input type="hidden" name="dir" value="up" />
                       <button className="btn sm" disabled={i === 0} aria-label={`Đưa "${s.item}" lên trên`}>▲</button>
                     </form>
                     <form action={moveStepAction}>
-                      <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="stepId" value={s.id} /><input type="hidden" name="dir" value="down" />
+                      <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="type" value={type} /><input type="hidden" name="stepId" value={s.id} /><input type="hidden" name="dir" value="down" />
                       <button className="btn sm" disabled={i === tpl.steps.length - 1} aria-label={`Đưa "${s.item}" xuống dưới`}>▼</button>
                     </form>
                   </div>
@@ -129,11 +137,11 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
                 <details className="ck-edit">
                   <summary>Sửa mục này</summary>
                   <ActionForm action={updateStepAction} submit="Lưu thay đổi">
-                    <StepFields s={s} scope={scope} />
+                    <StepFields s={s} scope={scope} type={type} />
                   </ActionForm>
                   <ActionForm action={removeStepAction} submit="Xoá mục này" submitClass="btn sm danger" className="row"
                     confirmText={`Xoá "${s.item}" khỏi checklist?`}>
-                    <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="stepId" value={s.id} />
+                    <input type="hidden" name="propertyId" value={scope} /><input type="hidden" name="type" value={type} /><input type="hidden" name="stepId" value={s.id} />
                   </ActionForm>
                 </details>
               )}
@@ -145,7 +153,7 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
           <details className="ck-add">
             <summary className="btn">Thêm mục</summary>
             <ActionForm action={addStepAction} submit="Thêm vào checklist">
-              <StepFields scope={scope} />
+              <StepFields scope={scope} type={type} />
             </ActionForm>
           </details>
         )}

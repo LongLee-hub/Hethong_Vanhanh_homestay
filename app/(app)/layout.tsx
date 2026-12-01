@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/reports", "Báo cáo NĐT", can(user, "viewFee")],
     ["/reviews", "Đánh giá", can(user, "viewReviews")],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
-    ["/don-dep", "Dọn phòng", can(user, "workTask") && user.role !== "ACCOUNTANT"],
+    ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
     ["/daily-report", "Daily report", can(user, "assignTask")],
     // Buồng phòng làm việc ở tab Dọn phòng; tab Công việc chỉ còn cho quản lý/kế toán/admin (giao việc, xử lý đánh giá)
     ["/tasks", "Công việc", can(user, "workTask") && user.role !== "HOUSEKEEPER"],

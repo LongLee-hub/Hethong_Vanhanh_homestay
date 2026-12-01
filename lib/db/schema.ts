@@ -465,6 +465,28 @@ export const checklistResults = pgTable("checklist_results", {
   results: jsonb("results").notNull(),
 });
 
+/**
+ * Công việc chung mỗi ngày của một cơ sở: checklist khu vực chung, khu giặt sấy, kho amenities (lib/services/area-checks.ts).
+ * Một dòng cho mỗi (cơ sở, ngày, khu), tạo khi nhân viên tick hoặc chụp mục đầu tiên; results chép từ mẫu lúc tạo.
+ * photo_urls: mọi ảnh đã chụp, để kiểm tra quyền xem ảnh.
+ */
+export const areaChecks = pgTable(
+  "area_checks",
+  {
+    id: id(),
+    propertyId: text("property_id").notNull().references(() => properties.id),
+    date: day("date").notNull(),
+    area: text("area").notNull(), // COMMON, LAUNDRY, AMENITY
+    results: jsonb("results").notNull(),
+    photoUrls: text("photo_urls").array().notNull().default(sql`'{}'::text[]`),
+    startedById: text("started_by_id"),
+    updatedAt: ts("updated_at"),
+    completedAt: ts("completed_at"),
+    completedById: text("completed_by_id"),
+  },
+  (t) => [uniqueIndex("area_checks_prop_date_area").on(t.propertyId, t.date, t.area)],
+);
+
 /** Sự cố cơ sở vật chất do nhân viên báo (thiếu chìa khoá, thiếu đồ, hỏng thiết bị…). Mở cho tới khi quản lý đóng. */
 export const facilityIssues = pgTable(
   "facility_issues",

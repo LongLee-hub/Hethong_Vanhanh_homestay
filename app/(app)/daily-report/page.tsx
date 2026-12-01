@@ -198,7 +198,7 @@ export default async function DailyReport({ searchParams }: { searchParams: Prom
           <tbody>
             {r.rows.map((p) => (
               <tr key={p.propertyId}>
-                <td><Link href={`/don-dep?p=${p.propertyId}`}><b>{p.name}</b></Link></td>
+                <td><Link href={`/don-dep/phong?p=${p.propertyId}`}><b>{p.name}</b></Link></td>
                 <td>{p.main.join(", ") || <span className="muted">Chưa ai vào ca</span>}</td>
                 <td className="muted">{p.support.join(", ") || "—"}</td>
                 <td className="n">
