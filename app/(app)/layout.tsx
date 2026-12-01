@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/", "Tổng quan", user.role !== "HOUSEKEEPER"],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
     ["/bookings", "Đặt phòng", can(user, "viewBookings")],
+    ["/orders", "Phân tích đơn", can(user, "viewBookingAmounts")],
     ["/expenses", "Chi phí", can(user, "viewFinance")],
     ["/settlements", "Quyết toán", can(user, "viewFee")],
     ["/payouts", "Payout", can(user, "viewFee")],

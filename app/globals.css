@@ -651,3 +651,45 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 /* Ảnh mẫu và hướng dẫn trong checklist buồng phòng (/don-dep/[id]) */
 .clean-sample { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--accent); text-decoration: none; }
 .clean-sample img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+
+/* Phân tích đơn (/orders) */
+.od-delta { font-size: .84rem; font-weight: 600; color: var(--muted); }
+.od-delta.up { color: var(--pos); }
+.od-delta.down { color: var(--neg); }
+.od-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+.od-table td .s { display: block; font-size: .78rem; color: var(--muted); font-weight: 400; }
+.od-table td a { color: var(--ink); text-decoration: none; }
+.od-table td a:hover { text-decoration: underline; }
+.od-table tfoot td { font-weight: 600; border-bottom: 0; border-top: 2px solid var(--line); }
+.od-table.compact td { padding-block: 10px; }
+.od-table td.nowrap { white-space: nowrap; }
+.od-cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.od-barcell { min-width: 140px; }
+.od-barcell span { display: flex; align-items: baseline; gap: 6px; }
+.od-barcell small { font-size: .76rem; font-weight: 600; }
+.od-barcell small.up { color: var(--pos); }
+.od-barcell small.down { color: var(--neg); }
+.od-barcell i { display: block; height: 6px; margin-top: 6px; border-radius: 999px; background: var(--brand); min-width: 2px; }
+.od-barcell.alt i { background: var(--gold); opacity: .7; }
+.od-trend-panel { margin-top: 24px; }
+.od-trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; }
+.od-trend > div { display: grid; justify-items: center; gap: 6px; }
+.od-trend .col { display: flex; align-items: flex-end; width: 100%; max-width: 56px; height: 160px; background: var(--surface-2); border-radius: 10px; overflow: hidden; }
+.od-trend .col i { display: block; width: 100%; background: var(--brand); opacity: .35; border-radius: 10px 10px 0 0; }
+.od-trend .on .col i { opacity: 1; }
+.od-trend .v { font-weight: 600; }
+.od-trend .m { font-size: .86rem; color: var(--muted); }
+.od-trend .on .m { color: var(--ink); font-weight: 600; }
+.od-trend .a { font-size: .82rem; color: var(--gold); }
+.od-grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top: 24px; }
+.od-stack { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; margin-bottom: 12px; }
+.od-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+.od-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.od-bars li { display: grid; grid-template-columns: var(--od-k, 40px) 1fr 36px; align-items: center; gap: 12px; font-size: .9rem; }
+.od-bars .k { color: var(--muted); white-space: nowrap; }
+.od-bars .track { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.od-bars .track i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.od-bars .v { text-align: right; font-weight: 600; }
+@media (max-width: 600px) { .od-trend { gap: 6px; } .od-trend .col { height: 120px; } }
+@media (min-width: 1000px) { .od-grid { grid-template-columns: 1.4fr 1fr 1fr; } }
+.od-table.compact th, .od-table.compact td { padding-inline: 6px; }
