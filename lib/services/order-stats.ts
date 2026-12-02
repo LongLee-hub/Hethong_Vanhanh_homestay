@@ -13,6 +13,8 @@ export interface OrderDashboard {
   months: string[];
   /** Đơn của tháng đang xem (để tính theo phòng) */
   current: OrderRow[];
+  /** Mọi đơn của các tháng xu hướng */
+  all: OrderRow[];
   /** Chỉ số theo tháng, toàn phạm vi */
   total: Record<string, OrderStats>;
   /** Chỉ số theo cơ sở rồi theo tháng */
@@ -45,6 +47,7 @@ export async function orderDashboard(db: DB, user: SessionUser, month: string, p
   return {
     months,
     current: rows.filter((r) => D.monthOf(r.checkIn) === month),
+    all: rows,
     total: byMonth(rows),
     byProperty: Object.fromEntries(pids.map((id) => [id, byMonth(rows.filter((r) => r.propertyId === id))])),
   };

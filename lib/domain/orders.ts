@@ -136,3 +136,34 @@ export function orderStats(rows: OrderRow[]): OrderStats {
 export function pctChange(cur: number, prev: number): number | null {
   return prev ? round1(((cur - prev) / prev) * 100) : null;
 }
+
+export interface DailyRate {
+  /** Số ngày đã qua của tháng dùng để chia (tháng cũ: cả tháng; tháng này: tính cả hôm nay; tháng sau: 0) */
+  days: number;
+  /** Đơn xác nhận có ngày nhận phòng trong các ngày đã qua */
+  orders: number;
+  /** Số đơn trung bình mỗi ngày; null khi tháng chưa bắt đầu */
+  rate: number | null;
+  /** Số đơn xác nhận theo từng ngày nhận phòng, phần tử 0 là ngày 1. Ngày sau hôm nay là đơn đã đặt trước. */
+  daily: number[];
+}
+
+/**
+ * Số đơn trung bình mỗi ngày của một tháng.
+ * Tháng đang chạy chỉ chia trên các ngày đã qua (gồm hôm nay) và chỉ đếm đơn nhận phòng đến hôm nay,
+ * để đơn khách đặt trước cho cuối tháng không làm tỷ lệ cao giả.
+ */
+export function dailyRate(rows: OrderRow[], month: string, today: ISODate): DailyRate {
+  const first = `${month}-01`;
+  const total = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const last = `${month}-${String(total).padStart(2, "0")}`;
+  const days = today > last ? total : today < first ? 0 : Number(today.slice(8, 10));
+  const daily = Array.from({ length: total }, () => 0);
+  let orders = 0;
+  for (const r of rows) {
+    if (r.status === "CANCELLED" || r.checkIn < first || r.checkIn > last) continue;
+    daily[Number(r.checkIn.slice(8, 10)) - 1]++;
+    if (r.checkIn <= today) orders++;
+  }
+  return { days, orders, rate: days ? round1(orders / days) : null, daily };
+}

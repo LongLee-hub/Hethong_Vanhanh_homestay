@@ -674,7 +674,7 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .od-trend-panel { margin-top: 24px; }
 .od-trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; }
 .od-trend > div { display: grid; justify-items: center; gap: 6px; }
-.od-trend .col { display: flex; align-items: flex-end; width: 100%; max-width: 56px; height: 160px; background: var(--surface-2); border-radius: 10px; overflow: hidden; }
+.od-trend .col { padding: 0; display: flex; align-items: flex-end; width: 100%; max-width: 56px; height: 160px; background: var(--surface-2); border-radius: 10px; overflow: hidden; }
 .od-trend .col i { display: block; width: 100%; background: var(--brand); opacity: .35; border-radius: 10px 10px 0 0; }
 .od-trend .on .col i { opacity: 1; }
 .od-trend .v { font-weight: 600; }
@@ -693,3 +693,19 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 @media (max-width: 600px) { .od-trend { gap: 6px; } .od-trend .col { height: 120px; } }
 @media (min-width: 1000px) { .od-grid { grid-template-columns: 1.4fr 1fr 1fr; } }
 .od-table.compact th, .od-table.compact td { padding-inline: 6px; }
+.od-table td .s.pos { color: var(--pos); font-weight: 600; }
+.od-table td .s.neg { color: var(--neg); font-weight: 600; }
+.od-days { display: grid; grid-template-columns: repeat(var(--od-n, 30), minmax(0, 1fr)); gap: 4px; align-items: end; }
+.od-days > div { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.od-days .col { padding: 0; display: flex; align-items: flex-end; width: 100%; height: 120px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.od-days .col i { display: block; width: 100%; background: var(--brand); }
+.od-days .ahead .col i { background: var(--brand); opacity: .3; }
+.od-days .today .col { outline: 2px solid var(--ink); outline-offset: 1px; }
+.od-days .v { font-size: .72rem; font-weight: 600; min-height: 1em; }
+.od-days .d { font-size: .72rem; color: var(--muted); }
+.od-days .wkend .d { color: var(--ink); font-weight: 700; }
+.od-days-note { margin: 12px 0 0; }
+@media (max-width: 700px) {
+  .od-days { overflow-x: auto; grid-template-columns: repeat(var(--od-n, 30), 22px); padding-bottom: 4px; }
+  .od-days .col { height: 100px; }
+}

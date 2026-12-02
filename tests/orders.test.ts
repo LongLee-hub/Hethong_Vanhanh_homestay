@@ -48,3 +48,26 @@ describe("chỉ số đơn", () => {
     expect(pctChange(5, 0)).toBeNull();
   });
 });
+
+import { dailyRate } from "../lib/domain/orders";
+
+describe("số đơn mỗi ngày", () => {
+  const rs = [
+    row({ checkIn: "2026-11-01" }), row({ checkIn: "2026-11-01" }), row({ checkIn: "2026-11-15" }),
+    row({ checkIn: "2026-11-30" }), row({ checkIn: "2026-11-20", status: "CANCELLED" }), row({ checkIn: "2026-10-31" }),
+  ];
+  it("tháng đã qua: chia cho số ngày cả tháng, bỏ đơn hủy và đơn tháng khác", () => {
+    const d = dailyRate(rs, "2026-11", "2026-12-02");
+    expect(d).toMatchObject({ days: 30, orders: 4, rate: 0.1 });
+    expect(d.daily[0]).toBe(2);
+    expect(d.daily.length).toBe(30);
+  });
+  it("tháng đang chạy: chỉ tính đến hôm nay, đơn đặt trước vẫn hiện trên biểu đồ", () => {
+    const d = dailyRate(rs, "2026-11", "2026-11-15");
+    expect(d).toMatchObject({ days: 15, orders: 3, rate: 0.2 });
+    expect(d.daily[29]).toBe(1);
+  });
+  it("tháng chưa tới: chưa có tỷ lệ", () => {
+    expect(dailyRate(rs, "2026-11", "2026-10-20").rate).toBeNull();
+  });
+});

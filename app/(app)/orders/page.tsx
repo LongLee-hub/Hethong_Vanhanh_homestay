@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/server";
 import { monthParam, visibleProperties } from "@/lib/queries";
 import { MonthNav, vnd } from "@/components/MonthNav";
 import { orderDashboard } from "@/lib/services/order-stats";
-import { orderStats, pctChange, type OrderStats } from "@/lib/domain/orders";
+import { dailyRate, orderStats, pctChange, weekdayIndex, type OrderStats } from "@/lib/domain/orders";
 
 /** Số tiền gọn: 925,3 tr, 1,15 tỷ, 450k. */
 function short(n: number): string {
@@ -77,6 +77,14 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
   const scopeProps = prop ? [prop] : props;
   const ml = (m: string) => `T${Number(m.slice(5))}`;
   const vs = ml(prevM);
+  const today = D.todayVN();
+  const rowsOf = (m: string, pid?: string) => data.all.filter((r) => D.monthOf(r.checkIn) === m && (!pid || r.propertyId === pid));
+  const dr = dailyRate(rowsOf(month), month, today);
+  const drPrev = dailyRate(rowsOf(prevM), prevM, today);
+  const drOf = (pid: string, m = month) => dailyRate(rowsOf(m, pid), m, today);
+  const rateText = (r: number | null) => (r === null ? "—" : num(r));
+  const isCurrent = dr.days > 0 && dr.days < dr.daily.length;
+  const dailyMax = Math.max(1, ...dr.daily);
 
   // Bảng so sánh cơ sở, xếp theo số đơn
   const rows = scopeProps
@@ -119,8 +127,12 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
         <>
           <div className="cards od-cards">
             <Stat label="Số đơn" value={String(cur.orders)}>
-              <Delta cur={cur.orders} prev={prev.orders} vs={vs} />
+              {isCurrent ? <span className="od-delta">Tháng đang chạy, so sánh ở số đơn / ngày</span> : <Delta cur={cur.orders} prev={prev.orders} vs={vs} />}
               <span className="s">{cur.nightlyOrders} đơn đêm · {cur.hourlyOrders} đơn giờ</span>
+            </Stat>
+            <Stat label="Số đơn trung bình / ngày" value={rateText(dr.rate)}>
+              {dr.rate !== null && drPrev.rate !== null && <Delta cur={dr.rate} prev={drPrev.rate} vs={vs} />}
+              <span className="s">{dr.rate === null ? "Tháng chưa bắt đầu" : `${dr.orders} đơn trong ${dr.days} ngày${isCurrent ? " đã qua" : ""}`}</span>
             </Stat>
             <Stat label="Giá trị trung bình / đơn" value={vnd(cur.avgOrder)}>
               <Delta cur={cur.avgOrder} prev={prev.avgOrder} vs={vs} />
@@ -147,19 +159,19 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
 
           {!prop && (
             <section className="panel">
-              <header><div><h2>So sánh các cơ sở</h2><p>Bấm tên cơ sở để xem chi tiết. Mũi tên cạnh số đơn so với {vs}.</p></div></header>
+              <header><div><h2>So sánh các cơ sở</h2><p>Bấm tên cơ sở để xem chi tiết. Mũi tên so với {vs}{isCurrent ? "; tháng đang chạy chỉ so số đơn / ngày" : ""}.</p></div></header>
               <div className="tbl-wrap">
                 <table className="od-table">
                   <thead>
                     <tr>
-                      <th>Cơ sở</th><th>Số đơn</th><th>Giá trị TB / đơn</th>
+                      <th>Cơ sở</th><th>Số đơn</th><th className="n">Đơn / ngày</th><th>Giá trị TB / đơn</th>
                       <th className="n">Giá TB / đêm</th><th className="n">Đêm TB / đơn</th><th className="n">Hủy</th>
                       <th className="n">Đặt trước</th><th className="n">Hoa hồng</th><th className="n">Tổng giá trị</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map(({ p, s, pv }) => {
-                      const d = pctChange(s.orders, pv.orders);
+                      const d = isCurrent ? null : pctChange(s.orders, pv.orders);
                       return (
                         <tr key={p.id}>
                           <td><Link href={`/orders?month=${month}&p=${p.id}`}><b>{p.name}</b></Link><span className="s">{p.rooms.filter((r) => !r.closedOn).length} phòng</span></td>
@@ -167,6 +179,7 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
                             <span className="num"><b>{s.orders}</b>{d !== null && d !== 0 && <small className={d > 0 ? "up" : "down"}>{d > 0 ? "▲" : "▼"}{pct(Math.abs(d))}</small>}</span>
                             <i style={{ width: `${(s.orders / maxOrders) * 100}%` }} />
                           </td>
+                          <td className="n">{(() => { const a = drOf(p.id), b = drOf(p.id, prevM); const d = a.rate !== null && b.rate ? pctChange(a.rate, b.rate) : null; return <><b>{rateText(a.rate)}</b>{d !== null && d !== 0 && <span className={`s ${d > 0 ? "pos" : "neg"}`}>{d > 0 ? "▲" : "▼"}{pct(Math.abs(d))}</span>}</>; })()}</td>
                           <td className="od-barcell alt">
                             <span className="num"><b>{short(s.avgOrder)}</b></span>
                             <i style={{ width: `${(s.avgOrder / maxAvg) * 100}%` }} />
@@ -183,7 +196,7 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td>Tổng</td><td className="num">{cur.orders}</td><td className="num">{short(cur.avgOrder)}</td>
+                      <td>Tổng</td><td className="num">{cur.orders}</td><td className="n">{rateText(dr.rate)}</td><td className="num">{short(cur.avgOrder)}</td>
                       <td className="n">{short(cur.adr)}</td><td className="n">{num(cur.avgNights)}</td><td className="n">{pct(cur.cancelRate)}</td>
                       <td className="n">{cur.leadAvg === null ? "—" : `${num(cur.leadAvg)} ng`}</td><td className="n">{pct(cur.commissionRate)}</td><td className="n">{short(cur.value)}</td>
                     </tr>
@@ -213,6 +226,24 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
               </div>
             </section>
           )}
+
+          <section className="panel od-trend-panel">
+            <header><div><h2>Số đơn theo từng ngày</h2><p>Đơn tính theo ngày nhận phòng.{isCurrent ? " Cột nhạt là những ngày tới, khách đã đặt trước." : ""} Thứ Bảy và Chủ nhật in đậm.</p></div></header>
+            <div className="od-days" style={{ ["--od-n" as string]: dr.daily.length }} role="img" aria-label={dr.daily.map((n, i) => `ngày ${i + 1}: ${n} đơn`).join("; ")}>
+              {dr.daily.map((n, i) => {
+                const day = `${month}-${String(i + 1).padStart(2, "0")}`;
+                const wd = weekdayIndex(day);
+                return (
+                  <div key={day} className={`${day > today ? "ahead" : ""} ${day === today ? "today" : ""} ${wd >= 5 ? "wkend" : ""}`} title={`${D.formatDateVN(day)}: ${n} đơn`}>
+                    <span className="v num">{n || ""}</span>
+                    <span className="col"><i style={{ height: `${(n / dailyMax) * 100}%` }} /></span>
+                    <span className="d">{i + 1}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {dr.rate !== null && <p className="muted small od-days-note">Trung bình {rateText(dr.rate)} đơn mỗi ngày{drPrev.rate !== null ? `, ${vs} là ${rateText(drPrev.rate)}` : ""}.</p>}
+          </section>
 
           <section className="panel od-trend-panel">
             <header><div><h2>Xu hướng {data.months.length} tháng</h2><p>Cột là số đơn; dòng dưới là giá trị trung bình mỗi đơn.</p></div></header>
