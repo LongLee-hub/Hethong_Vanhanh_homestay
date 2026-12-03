@@ -1,5 +1,5 @@
 // Mẫu checklist dọn phòng sửa được trên web: thêm, bớt, sửa, xoá mục, đổi thứ tự, ảnh mẫu cho từng mục.
-// Một mẫu mặc định cho mọi cơ sở (Admin sửa). Admin hoặc Quản lý cơ sở sửa thẳng checklist của cơ sở: lần sửa đầu
+// Một mẫu mặc định cho mọi cơ sở (Admin hoặc Quản lý sửa). Admin hoặc Quản lý cơ sở sửa thẳng checklist của cơ sở: lần sửa đầu
 // tự chép mẫu mặc định thành mẫu riêng của cơ sở rồi sửa trên bản đó, nên không ảnh hưởng cơ sở khác.
 // Cùng cơ chế cho checklist công việc chung (khu vực chung, giặt sấy, kho amenities): type = "AREA_<khu>".
 // Việc dọn mới lấy checklist từ mẫu lúc tạo. Sửa mẫu thì các phòng chưa bắt đầu dọn (chưa tick, chưa chụp mục nào)
@@ -7,7 +7,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { DB } from "../db";
 import { areaChecks, checklistResults, checklistTemplates, properties, tasks } from "../db/schema";
-import { assertPropertyAccess, badRequest, can, forbidden, notFound, requirePermission, type SessionUser } from "../auth/access";
+import { assertPropertyAccess, badRequest, can, notFound, requirePermission, type SessionUser } from "../auth/access";
 import { CLEANING_CHECKLIST, type ChecklistItem } from "./tasks";
 import { AREA_CHECKLIST, AREA_INFO, AREAS, areaTemplateType, type Area } from "./areas";
 import * as D from "../domain";
@@ -75,17 +75,14 @@ export async function cleaningChecklistFor(db: DB, propertyId: string): Promise<
   return stepsToChecklist((await effectiveTemplate(db, propertyId)).steps);
 }
 
-/** Ai được sửa: mẫu mặc định chỉ Admin; mẫu riêng của cơ sở: Admin hoặc Quản lý được giao cơ sở đó. */
+/** Ai được sửa: mẫu mặc định: Admin hoặc Quản lý; mẫu riêng của cơ sở: Admin hoặc Quản lý được giao cơ sở đó. */
 export async function assertCanEdit(db: DB, user: SessionUser, propertyId: string | null) {
   requirePermission(user, "editChecklist");
-  if (!propertyId) {
-    if (!can(user, "admin")) throw forbidden("Chỉ Admin sửa được checklist mặc định");
-    return;
-  }
+  if (!propertyId) return;
   await assertPropertyAccess(db, user, propertyId);
 }
 
-export const canEditDefault = (user: SessionUser) => can(user, "admin");
+export const canEditDefault = (user: SessionUser) => can(user, "editChecklist");
 export const canEditChecklist = (user: SessionUser) => can(user, "editChecklist");
 
 function clean(steps: ChecklistStep[]): ChecklistStep[] {

@@ -47,8 +47,14 @@ describe("Mẫu checklist dọn phòng", () => {
     expect(t.steps.map((s) => s.item)).toEqual(CLEANING_CHECKLIST.map((c) => c.item));
   });
 
-  it("chỉ Admin sửa checklist mặc định; buồng phòng không sửa được", async () => {
-    await expect(addStep(db, mgr, null, { item: "X", needPhoto: false })).rejects.toThrow(/Chỉ Admin/);
+  it("Quản lý sửa được checklist mặc định; buồng phòng, NĐT, kế toán không sửa được", async () => {
+    await addStep(db, mgr, null, { item: "Mục thử của Quản lý", needPhoto: false, sample: "loci-photos/checklist-samples/q.jpg" });
+    const def = (await effectiveTemplate(db, null)).steps;
+    expect(def.at(-1)).toMatchObject({ item: "Mục thử của Quản lý", sample: "loci-photos/checklist-samples/q.jpg" });
+    await removeStep(db, mgr, null, def.at(-1)!.id);
+    await expect(addStep(db, hk, null, { item: "X", needPhoto: false })).rejects.toMatchObject({ status: 403 });
+    await expect(addStep(db, { id: "i", name: "NĐT", role: "INVESTOR" }, null, { item: "X", needPhoto: false })).rejects.toMatchObject({ status: 403 });
+    await expect(addStep(db, { id: "a", name: "KT", role: "ACCOUNTANT" }, null, { item: "X", needPhoto: false })).rejects.toMatchObject({ status: 403 });
     await expect(addStep(db, hk, "KT", { item: "X", needPhoto: false })).rejects.toMatchObject({ status: 403 });
   });
 

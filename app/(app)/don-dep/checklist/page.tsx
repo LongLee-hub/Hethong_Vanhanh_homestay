@@ -54,7 +54,7 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
   const own = await propertiesWithOwnTemplate(db, type);
   const adminDefault = canEditDefault(user);
   // Admin mở mặc định khi chưa chọn cơ sở; Quản lý mở cơ sở đầu tiên của mình
-  const pick = sp.p === DEFAULT ? null : props.find((p) => p.id === sp.p)?.id ?? (adminDefault ? null : props[0]?.id ?? null);
+  const pick = sp.p === DEFAULT ? null : props.find((p) => p.id === sp.p)?.id ?? (user.role === "ADMIN" ? null : props[0]?.id ?? null);
   const tpl = await effectiveTemplate(db, pick, type);
   const link = (p: string, t: ChecklistType = type) => `/don-dep/checklist?p=${p}${t === "CLEANING" ? "" : `&t=${t}`}`;
   const prop = props.find((p) => p.id === pick);
@@ -86,7 +86,7 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
           <div>
             <h2>{prop ? `${checklistTypeName(type)}, ${prop.name}` : `Checklist ${typeName} mặc định`}</h2>
             <p>
-              {!prop ? `Dùng cho mọi cơ sở chưa có checklist riêng (hiện ${usingDefault}/${props.length} cơ sở).${adminDefault ? "" : " Chỉ Admin sửa được checklist này."}`
+              {!prop ? `Dùng cho mọi cơ sở chưa có checklist riêng (hiện ${usingDefault}/${props.length} cơ sở).${adminDefault ? " Sửa ở đây áp dụng cho tất cả các cơ sở đó." : ""}`
                 : tpl.own ? "Checklist riêng của cơ sở này." : "Cơ sở này đang dùng checklist mặc định. Sửa, thêm mục hoặc up ảnh mẫu sẽ tự tạo checklist riêng cho cơ sở, không ảnh hưởng cơ sở khác."}
               {" "}{type === "CLEANING" ? "Sửa xong áp dụng cho việc dọn mới và các phòng chưa bắt đầu dọn; phòng đang dọn giữ checklist cũ." : "Sửa xong áp dụng cho các khu chưa bắt đầu làm; khu đang làm dở hôm nay giữ checklist cũ."}
             </p>

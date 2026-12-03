@@ -36,7 +36,7 @@ const PERMS = {
   assignTask: ["ADMIN", "MANAGER"],
   workTask: ["ADMIN", "MANAGER", "ACCOUNTANT", "HOUSEKEEPER"],
   approveChecklist: ["MANAGER", "ADMIN"],
-  // Sửa checklist (thêm/bớt/sửa mục, up ảnh mẫu) của cơ sở được giao; checklist mặc định chỉ Admin
+  // Sửa checklist (thêm/bớt/sửa mục, up ảnh mẫu): checklist mặc định và checklist riêng của cơ sở được giao
   editChecklist: ["ADMIN", "MANAGER"],
   clock: ["MANAGER", "ACCOUNTANT", "HOUSEKEEPER"],
   viewAllAttendance: ["ADMIN", "MANAGER", "ACCOUNTANT"],
