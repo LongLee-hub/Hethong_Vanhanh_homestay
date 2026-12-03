@@ -1,5 +1,6 @@
 // Mẫu checklist dọn phòng sửa được trên web: thêm, bớt, sửa, xoá mục, đổi thứ tự, ảnh mẫu cho từng mục.
-// Một mẫu mặc định cho mọi cơ sở (Admin sửa); cơ sở nào cần khác thì tạo mẫu riêng (Admin hoặc Quản lý cơ sở đó sửa).
+// Một mẫu mặc định cho mọi cơ sở (Admin sửa). Admin hoặc Quản lý cơ sở sửa thẳng checklist của cơ sở: lần sửa đầu
+// tự chép mẫu mặc định thành mẫu riêng của cơ sở rồi sửa trên bản đó, nên không ảnh hưởng cơ sở khác.
 // Cùng cơ chế cho checklist công việc chung (khu vực chung, giặt sấy, kho amenities): type = "AREA_<khu>".
 // Việc dọn mới lấy checklist từ mẫu lúc tạo. Sửa mẫu thì các phòng chưa bắt đầu dọn (chưa tick, chưa chụp mục nào)
 // được đổi sang checklist mới; phòng đang dọn dở hoặc đã xong giữ nguyên để không mất ảnh, mất tick.
@@ -76,7 +77,7 @@ export async function cleaningChecklistFor(db: DB, propertyId: string): Promise<
 
 /** Ai được sửa: mẫu mặc định chỉ Admin; mẫu riêng của cơ sở: Admin hoặc Quản lý được giao cơ sở đó. */
 export async function assertCanEdit(db: DB, user: SessionUser, propertyId: string | null) {
-  requirePermission(user, "assignTask");
+  requirePermission(user, "editChecklist");
   if (!propertyId) {
     if (!can(user, "admin")) throw forbidden("Chỉ Admin sửa được checklist mặc định");
     return;
@@ -85,6 +86,7 @@ export async function assertCanEdit(db: DB, user: SessionUser, propertyId: strin
 }
 
 export const canEditDefault = (user: SessionUser) => can(user, "admin");
+export const canEditChecklist = (user: SessionUser) => can(user, "editChecklist");
 
 function clean(steps: ChecklistStep[]): ChecklistStep[] {
   if (!steps.length) throw badRequest("Checklist cần ít nhất một mục");
@@ -158,8 +160,8 @@ export async function refreshOpenTasks(db: DB, propertyId: string | null): Promi
 
 async function editable(db: DB, user: SessionUser, propertyId: string | null, type: ChecklistType) {
   await assertCanEdit(db, user, propertyId);
+  // Cơ sở đang dùng mẫu mặc định: sửa trên bản chép (giữ id mục để tìm đúng mục đang sửa), lưu thành mẫu riêng
   const t = await effectiveTemplate(db, propertyId, type);
-  if (propertyId && !t.own) throw badRequest("Cơ sở này đang dùng checklist mặc định. Tạo checklist riêng trước khi sửa.");
   return t.steps.map((s) => ({ ...s }));
 }
 

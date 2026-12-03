@@ -79,7 +79,7 @@ export default async function CleaningBoard({ searchParams }: { searchParams: Pr
           </p>
         </div>
       </div>
-      <CleanNav current="rooms" p={pid} manage={can(user, "assignTask")} />
+      <CleanNav current="rooms" p={pid} manage={can(user, "editChecklist")} />
 
       {props.length > 1 && (
         <nav className="chips clean-props" aria-label="Chọn cơ sở">

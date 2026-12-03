@@ -2,16 +2,15 @@
 // Một checklist mặc định cho mọi cơ sở (Admin sửa); cơ sở cần khác thì tạo checklist riêng (Admin hoặc Quản lý cơ sở đó).
 import Link from "next/link";
 import { getDb } from "@/lib/db";
-import { can } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { PhotoInput } from "@/components/PhotoInput";
 import { requireUser } from "@/lib/server";
 import { visibleProperties } from "@/lib/queries";
 import { photoHref } from "@/lib/storage";
-import { canEditDefault, CHECKLIST_TYPES, checklistTypeName, effectiveTemplate, isChecklistType, MAX_STEPS, propertiesWithOwnTemplate, type ChecklistStep, type ChecklistType } from "@/lib/services/checklists";
+import { canEditChecklist, canEditDefault, CHECKLIST_TYPES, checklistTypeName, effectiveTemplate, isChecklistType, MAX_STEPS, propertiesWithOwnTemplate, type ChecklistStep, type ChecklistType } from "@/lib/services/checklists";
 import { CleanNav } from "../nav";
-import { addStepAction, createOwnAction, deleteOwnAction, moveStepAction, removeStepAction, updateStepAction } from "./actions";
+import { addStepAction, deleteOwnAction, moveStepAction, removeStepAction, updateStepAction } from "./actions";
 
 const DEFAULT = "mac-dinh";
 
@@ -46,7 +45,7 @@ function StepFields({ s, scope, type }: { s?: ChecklistStep; scope: string; type
 
 export default async function ChecklistEditor({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
-  if (!can(user, "assignTask")) return <NoAccess />;
+  if (!canEditChecklist(user)) return <NoAccess />;
   const sp = await searchParams;
   const db = getDb();
   const props = await visibleProperties(db, user);
@@ -59,7 +58,8 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
   const tpl = await effectiveTemplate(db, pick, type);
   const link = (p: string, t: ChecklistType = type) => `/don-dep/checklist?p=${p}${t === "CLEANING" ? "" : `&t=${t}`}`;
   const prop = props.find((p) => p.id === pick);
-  const editable = pick ? tpl.own : adminDefault;
+  // Cơ sở: Admin/Quản lý sửa thẳng; cơ sở đang dùng mặc định thì lần sửa đầu tự tạo checklist riêng
+  const editable = pick ? true : adminDefault;
   const scope = pick ?? "";
   const usingDefault = props.filter((p) => !own.has(p.id)).length;
 
@@ -87,15 +87,10 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
             <h2>{prop ? `${checklistTypeName(type)}, ${prop.name}` : `Checklist ${typeName} mặc định`}</h2>
             <p>
               {!prop ? `Dùng cho mọi cơ sở chưa có checklist riêng (hiện ${usingDefault}/${props.length} cơ sở).${adminDefault ? "" : " Chỉ Admin sửa được checklist này."}`
-                : tpl.own ? "Checklist riêng của cơ sở này." : "Cơ sở này đang dùng checklist mặc định."}
+                : tpl.own ? "Checklist riêng của cơ sở này." : "Cơ sở này đang dùng checklist mặc định. Sửa, thêm mục hoặc up ảnh mẫu sẽ tự tạo checklist riêng cho cơ sở, không ảnh hưởng cơ sở khác."}
               {" "}{type === "CLEANING" ? "Sửa xong áp dụng cho việc dọn mới và các phòng chưa bắt đầu dọn; phòng đang dọn giữ checklist cũ." : "Sửa xong áp dụng cho các khu chưa bắt đầu làm; khu đang làm dở hôm nay giữ checklist cũ."}
             </p>
           </div>
-          {prop && !tpl.own && (
-            <ActionForm action={createOwnAction} submit="Tạo checklist riêng" okText="Đã tạo" submitClass="btn" className="row">
-              <input type="hidden" name="propertyId" value={prop.id} /><input type="hidden" name="type" value={type} />
-            </ActionForm>
-          )}
           {prop && tpl.own && (
             <ActionForm action={deleteOwnAction} submit="Bỏ checklist riêng" submitClass="btn sm danger" className="row"
               confirmText={`Xoá checklist riêng của ${prop.name}? Cơ sở sẽ quay về dùng checklist mặc định.`}>

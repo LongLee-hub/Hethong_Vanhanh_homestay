@@ -81,10 +81,16 @@ describe("Mẫu checklist dọn phòng", () => {
     await expect(addStep(db, admin, null, { item: "   ", needPhoto: false })).rejects.toThrow(/Nhập tên việc/);
   });
 
-  it("Quản lý tạo checklist riêng cho cơ sở mình, sửa không ảnh hưởng cơ sở khác, bỏ thì về mặc định", async () => {
+  it("Quản lý sửa thẳng checklist cơ sở mình (tự tạo bản riêng), up ảnh mẫu, không ảnh hưởng cơ sở khác, bỏ thì về mặc định", async () => {
     await expect(createOwnTemplate(db, mgr, "LT")).rejects.toMatchObject({ status: 404 });
-    await expect(addStep(db, mgr, "KT", { item: "X", needPhoto: false })).rejects.toThrow(/Tạo checklist riêng/);
-    await createOwnTemplate(db, mgr, "KT");
+    await expect(addStep(db, mgr, "LT", { item: "X", needPhoto: false })).rejects.toMatchObject({ status: 404 });
+    expect((await effectiveTemplate(db, "KT")).own).toBe(false);
+    const first = (await effectiveTemplate(db, "KT")).steps[0];
+    await updateStep(db, mgr, "KT", first.id, { item: first.item, needPhoto: true, sample: "loci-photos/checklist-samples/m.jpg" });
+    const own = await effectiveTemplate(db, "KT");
+    expect(own.own).toBe(true);
+    expect(own.steps[0]).toMatchObject({ item: first.item, needPhoto: true, sample: "loci-photos/checklist-samples/m.jpg" });
+    expect((await effectiveTemplate(db, null)).steps[0].sample ?? null).toBeNull();
     await addStep(db, mgr, "KT", { item: "Tưới cây ban công", needPhoto: false });
     expect((await effectiveTemplate(db, "KT")).steps.at(-1)!.item).toBe("Tưới cây ban công");
     expect((await effectiveTemplate(db, "LT")).steps.some((s) => s.item === "Tưới cây ban công")).toBe(false);
