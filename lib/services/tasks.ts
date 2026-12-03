@@ -120,8 +120,8 @@ export async function createTask(db: DB, user: SessionUser, input: Omit<TaskInse
 }
 
 /**
- * Buồng phòng đang có ca hôm nay tại cơ sở (ca chính hoặc ca hỗ trợ). Nhiều người cùng dọn một cơ sở,
- * hoặc người sang hỗ trợ, đều làm được việc dọn phòng của cơ sở đó dù việc giao cho người khác.
+ * Buồng phòng đang có ca hôm nay tại cơ sở (ca chính hoặc ca hỗ trợ). Người sang hỗ trợ cơ sở khác
+ * làm được việc dọn phòng ở đó như nhân viên của cơ sở.
  */
 export async function onShiftAt(db: DB, userId: string, propertyId: string, today = D.todayVN()) {
   const [a] = await db.select({ id: attendance.id }).from(attendance)
@@ -136,13 +136,14 @@ export async function loadTaskForWork(db: DB, user: SessionUser, id: string) {
     await assertPropertyAccess(db, user, t.propertyId);
     return t;
   }
-  if (t.assigneeId === user.id) {
-    // Người được giao: cơ sở của mình, hoặc đang có ca hỗ trợ ở đó
-    if (!(await allowedPropertyIds(db, user)).includes(t.propertyId) && !(await onShiftAt(db, user.id, t.propertyId))) throw notFound("Không tìm thấy việc");
+  const own = (await allowedPropertyIds(db, user)).includes(t.propertyId);
+  // Dọn phòng không phụ thuộc người được giao: mọi nhân viên của cơ sở (hoặc đang có ca hỗ trợ ở đó) đều
+  // bắt đầu dọn, tick checklist, chụp ảnh và hoàn thành được. Người được giao việc khác cũng theo quy tắc này.
+  if (t.assigneeId === user.id || t.type === "CLEANING") {
+    if (!own && !(await onShiftAt(db, user.id, t.propertyId))) throw notFound("Không tìm thấy việc");
     return t;
   }
-  if (t.type === "CLEANING" && (await onShiftAt(db, user.id, t.propertyId))) return t;
-  if (!(await allowedPropertyIds(db, user)).includes(t.propertyId)) throw notFound("Không tìm thấy việc");
+  if (!own) throw notFound("Không tìm thấy việc");
   throw forbidden("Việc này không giao cho bạn");
 }
 

@@ -20,6 +20,7 @@ let db: DB;
 const mgr: SessionUser = { id: "m", name: "Quản lý", role: "MANAGER" };
 const quan: SessionUser = { id: "quan", name: "Quân", role: "HOUSEKEEPER" };
 const huong: SessionUser = { id: "huong", name: "Hương", role: "HOUSEKEEPER" };
+const tam: SessionUser = { id: "tam", name: "Tâm", role: "HOUSEKEEPER" };
 const today = D.todayVN();
 // 13:35 giờ VN hôm nay: khách đến 14:00 → còn 25 phút
 const now = new Date(`${today}T13:35:00+07:00`);
@@ -36,6 +37,7 @@ beforeAll(async () => {
     { id: mgr.id, name: mgr.name, role: "MANAGER", passwordHash: "x" },
     { id: quan.id, name: quan.name, role: "HOUSEKEEPER", passwordHash: "x" },
     { id: huong.id, name: huong.name, role: "HOUSEKEEPER", passwordHash: "x" },
+    { id: tam.id, name: tam.name, role: "HOUSEKEEPER", passwordHash: "x" },
   ]);
   await db.insert(s.investors).values({ id: "inv", name: "NĐT" });
   await db.insert(s.properties).values([{ id: "KT", investorId: "inv", name: "Khương Trung" }, { id: "LT", investorId: "inv", name: "Lạc Trung" }]);
@@ -46,7 +48,7 @@ beforeAll(async () => {
   ]);
   await db.insert(s.userPropertyAccess).values([
     { userId: mgr.id, propertyId: "KT" }, { userId: mgr.id, propertyId: "LT" },
-    { userId: quan.id, propertyId: "KT" }, { userId: huong.id, propertyId: "LT" },
+    { userId: quan.id, propertyId: "KT" }, { userId: huong.id, propertyId: "LT" }, { userId: tam.id, propertyId: "KT" },
   ]);
   // Khách mới vào P203 hôm nay
   await db.insert(s.bookings).values({ id: "b-in", source: "MANUAL", propertyId: "KT", roomId: "P203", channel: "Direct", checkIn: today, checkOut: D.addDays(today, 1), status: "CONFIRMED" });
@@ -81,6 +83,15 @@ describe("Dọn phòng", () => {
     expect(done.status).toBe("DONE");
     expect(done.completedById).toBe(quan.id);
     expect(done.photoUrls).toHaveLength(nPhoto);
+  });
+
+  it("không phụ thuộc người được giao: Tâm (nhân viên Khương Trung, chưa vào ca) dọn được phòng giao cho Quân", async () => {
+    expect((await cleaningBoard(db, tam, "KT", today, now)).length).toBe(2);
+    await toggleChecklistItem(db, tam, t102, 1, true);
+    // Phòng đã xong thì không sửa được nữa, dù là ai
+    await expect(toggleChecklistItem(db, tam, t203, 0, false)).rejects.toThrow(/đã đóng/);
+    const [t] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, t102));
+    expect(t.status).toBe("IN_PROGRESS");
   });
 
   it("ca hỗ trợ: Hương vào ca ở Khương Trung (không được giao) thì làm được việc dọn ở đó", async () => {

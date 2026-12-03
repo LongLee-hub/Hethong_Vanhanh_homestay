@@ -40,7 +40,7 @@ export default async function CleaningBoard({ searchParams }: { searchParams: Pr
   const prop = props.find((p) => p.id === pid)!;
   const board = await cleaningBoard(db, user, pid, today);
   const shift = shifts.find((s) => s.propertyId === pid);
-  const ids = [...new Set(board.map((r) => r.assigneeId).filter(Boolean) as string[])];
+  const ids = [...new Set(board.map((r) => r.completedById).filter(Boolean) as string[])];
   const names = new Map((ids.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids)) : []).map((u) => [u.id, u.name]));
   const urgent = board.filter((r) => r.state === "urgent");
   // Khách mới đã vào phòng hơn 2 giờ mà việc chưa xong: tách riêng, không trộn với phòng đang phải dọn
@@ -57,7 +57,8 @@ export default async function CleaningBoard({ searchParams }: { searchParams: Pr
           <span className="small muted">{guestLine(r, today)}</span>
           <span className="small muted">
             {r.photoNeed ? `${r.photos}/${r.photoNeed} ảnh` : `${r.photos} ảnh`} · {r.ticks}/{r.total} việc
-            {r.assigneeId && r.assigneeId !== user.id ? ` · giao ${names.get(r.assigneeId)}` : ""}
+            {/* Ai trong cơ sở cũng dọn được, không theo người được giao: chỉ ghi người đã hoàn thành */}
+            {r.state === "done" && r.completedById ? ` · ${r.completedById === user.id ? "bạn" : names.get(r.completedById)} dọn xong` : ""}
           </span>
         </span>
         <span className={`pill ${r.missingPhotos ? "warn" : PILL[r.state]}`}>{r.missingPhotos ? "Xong, thiếu ảnh" : STATE_LABEL[r.state]}</span>
