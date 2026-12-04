@@ -6,10 +6,12 @@ import { bookingNights, bookings, expenseCategories, expenses, facilityIssues, r
 import { can, forbidden, type SessionUser } from "../auth/access";
 import { visibleProperties } from "../queries";
 import { cleaningOutcomes } from "./cleaning";
-import { buildKpiMatrix, propertyRow, type IssueSnap, type PropertySnap } from "../domain/kpi-matrix";
+import { buildKpiMatrix, DEPTS_BY_ROLE, personalKpis, propertyRow, type Dept, type IssueSnap, type PropertySnap } from "../domain/kpi-matrix";
 
-/** Ai xem được Bảng KPI: Admin và quản lý cơ sở (chỉ cơ sở được giao). */
-export const canViewKpiMatrix = (user: SessionUser) => can(user, "admin") || user.role === "MANAGER";
+/** Ai xem được Bảng KPI: Admin (cả hệ thống), quản lý cơ sở (CSKH, giám sát buồng phòng), buồng phòng (KPI của mình). Luôn trong cơ sở được giao. */
+export const canViewKpiMatrix = (user: SessionUser) => can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER";
+/** "all": ma trận đủ; "dept": một số bộ phận; "mine": KPI cá nhân, không có số tiền. */
+export const kpiScope = (user: SessionUser): "all" | "dept" | "mine" => (can(user, "admin") ? "all" : user.role === "HOUSEKEEPER" ? "mine" : "dept");
 
 /** Loại chi phí tính vào "chi phí buồng phòng" và "sửa chữa", nhận theo tên loại. */
 export const HK_COST_RE = /dọn|buồng|giặt|nhu yếu|vật tư|tiêu hao|amenit/i;
@@ -45,19 +47,24 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
   const all = (await visibleProperties(db, user)).filter((p) => p.active);
   const props = opts.propertyId ? all.filter((p) => p.id === opts.propertyId) : all;
   const ids = props.map((p) => p.id);
-  const empty = { month, ...per, properties: all.map((p) => ({ id: p.id, name: p.name })), kpis: buildKpiMatrix({ props: [], daysElapsed: per.daysElapsed, daysInMonth: per.daysInMonth, now }), rows: [] };
+  const scope = kpiScope(user);
+  const depts: Dept[] = DEPTS_BY_ROLE[user.role] ?? [];
+  const pick = (snaps: PropertySnap[]) => scope === "mine"
+    ? personalKpis({ props: snaps, userId: user.id, daysElapsed: per.daysElapsed, daysInMonth: per.daysInMonth })
+    : buildKpiMatrix({ props: snaps, daysElapsed: per.daysElapsed, daysInMonth: per.daysInMonth, now }).filter((k) => depts.includes(k.dept));
+  const empty = { month, ...per, scope, depts, properties: all.map((p) => ({ id: p.id, name: p.name })), kpis: pick([]), rows: [] as ReturnType<typeof propertyRow>[] };
   if (!ids.length || per.daysElapsed === 0) return empty;
 
   const [nights, exps, revs, outcomes, orders, issueRows] = await Promise.all([
-    db.select({ propertyId: bookingNights.propertyId, netAmount: bookingNights.netAmount, kind: bookingNights.kind }).from(bookingNights)
+    scope === "mine" ? [] : db.select({ propertyId: bookingNights.propertyId, netAmount: bookingNights.netAmount, kind: bookingNights.kind }).from(bookingNights)
       .where(and(inArray(bookingNights.propertyId, ids), gte(bookingNights.nightDate, per.from), lte(bookingNights.nightDate, per.to))),
-    db.select({ propertyId: expenses.propertyId, amount: expenses.amount, category: expenseCategories.name }).from(expenses)
+    scope === "mine" ? [] : db.select({ propertyId: expenses.propertyId, amount: expenses.amount, category: expenseCategories.name }).from(expenses)
       .innerJoin(expenseCategories, eq(expenses.categoryId, expenseCategories.id))
       .where(and(eq(expenses.month, month), inArray(expenses.propertyId, ids), ne(expenses.approvalStatus, "REJECTED"))),
     db.select({ propertyId: reviews.propertyId, score: reviews.score, cleanliness: reviews.cleanliness }).from(reviews)
       .where(and(inArray(reviews.propertyId, ids), gte(reviews.reviewDate, per.from), lte(reviews.reviewDate, per.to))),
     cleaningOutcomes(db, ids, per.from, per.to, now),
-    db.select({ propertyId: bookings.propertyId, checkIn: bookings.checkIn, status: bookings.status, rentalType: bookings.rentalType }).from(bookings)
+    scope === "mine" ? [] : db.select({ propertyId: bookings.propertyId, checkIn: bookings.checkIn, status: bookings.status, rentalType: bookings.rentalType }).from(bookings)
       .where(and(inArray(bookings.propertyId, ids), or(and(gte(bookings.checkIn, per.from), lte(bookings.checkIn, per.to)), and(gte(bookings.checkIn, per.prevFrom), lte(bookings.checkIn, per.prevTo))))),
     // Sự cố báo từ đầu kỳ (cả báo sau kỳ để xét tái phát) và sự cố còn mở từ trước
     db.select().from(facilityIssues).where(and(inArray(facilityIssues.propertyId, ids), or(gte(facilityIssues.reportedAt, at(per.from, "00:00")), isNull(facilityIssues.resolvedAt)))),
@@ -85,7 +92,7 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
       hkCost: ex.filter((e) => HK_COST_RE.test(e.category)).reduce((s, e) => s + e.amount, 0),
       repairCost: ex.filter((e) => REPAIR_COST_RE.test(e.category)).reduce((s, e) => s + e.amount, 0),
       reviews: revs.filter((r) => r.propertyId === p.id).map((r) => ({ overall: Number(r.score) || null, cleanliness: r.cleanliness })),
-      cleanings: outcomes.filter((o) => o.t.propertyId === p.id).map((o) => ({ done: o.done, late: o.late, missing: o.missing, minutes: o.minutes, completedById: o.t.completedById })),
+      cleanings: outcomes.filter((o) => o.t.propertyId === p.id).map((o) => ({ done: o.done, late: o.late, missing: o.missing, minutes: o.minutes, completedById: o.t.completedById, assigneeId: o.t.assigneeId })),
       orders: cur.length,
       cancelledOrders: cur.filter((o) => o.status === "CANCELLED").length,
       hourlyOrders: hourly(cur),
@@ -95,8 +102,8 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
   });
   return {
     ...empty,
-    kpis: buildKpiMatrix({ props: snaps, daysElapsed: per.daysElapsed, daysInMonth: per.daysInMonth, now }),
-    rows: snaps.map((s) => propertyRow(s, per.daysElapsed, per.daysInMonth)),
+    kpis: pick(snaps),
+    rows: scope === "mine" ? [] : snaps.map((s) => propertyRow(s, per.daysElapsed, per.daysInMonth)),
   };
 }
 

@@ -13,7 +13,7 @@ const MOBILE_PRIMARY = {
   ACCOUNTANT: ["/", "/bookings", "/expenses", "/settlements"],
   INVESTOR: ["/", "/bookings", "/settlements", "/reports"],
   MANAGER: ["/", "/daily-report", "/tasks", "/attendance"],
-  HOUSEKEEPER: ["/don-dep", "/attendance", "/reviews"],
+  HOUSEKEEPER: ["/don-dep", "/attendance", "/kpi", "/reviews"],
 };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/payouts", "Payout", can(user, "viewFee")],
     ["/reports", "Báo cáo NĐT", can(user, "viewFee")],
     ["/reviews", "Đánh giá", can(user, "viewReviews")],
-    ["/kpi", "Bảng KPI", can(user, "admin") || user.role === "MANAGER"],
+    ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
     ["/daily-report", "Daily report", can(user, "assignTask")],

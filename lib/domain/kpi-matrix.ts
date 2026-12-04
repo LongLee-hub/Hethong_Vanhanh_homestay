@@ -26,6 +26,8 @@ export interface CleaningSnap {
   missing: boolean;
   minutes: number | null;
   completedById: string | null;
+  /** Người được giao (để tính phòng trễ chưa ai bấm xong). */
+  assigneeId?: string | null;
 }
 export interface IssueSnap {
   category: string; // KEY, SUPPLY, BROKEN, OTHER
@@ -324,4 +326,46 @@ export function buildKpiMatrix(opts: { props: PropertySnap[]; daysElapsed: numbe
 export function matrixSummary(kpis: MatrixKpi[]) {
   const c = (s: MatrixStatus) => kpis.filter((k) => k.status === s).length;
   return { ok: c("ok"), warn: c("warn"), bad: c("bad"), measured: c("info") + c("empty"), none: c("none"), total: kpis.length };
+}
+
+/** Bộ phận mỗi vai trò xem trên Bảng KPI: Admin xem đủ 5 bộ phận; quản lý cơ sở xem CSKH và giám sát buồng phòng; buồng phòng xem KPI của chính mình. */
+export const DEPTS_BY_ROLE: Record<string, Dept[]> = {
+  ADMIN: ["bgd", "gsbp", "nvdd", "cskh", "ktbt"],
+  MANAGER: ["gsbp", "cskh"],
+  HOUSEKEEPER: ["nvdd"],
+};
+
+/**
+ * KPI cá nhân của một nhân viên buồng phòng: giữ số thứ tự của ma trận (6, 9, 10, 11) để khớp với bảng chung.
+ * Chỉ dùng lượt dọn do người đó bấm xong (hoặc được giao mà chưa xong) và đánh giá của cơ sở được giao; không có số tiền.
+ */
+export function personalKpis(opts: { props: PropertySnap[]; userId: string; daysElapsed: number; daysInMonth: number }): MatrixKpi[] {
+  const { props, userId, daysElapsed, daysInMonth } = opts;
+  const all = buildKpiMatrix({ props, daysElapsed, daysInMonth });
+  const mine = props.flatMap((p) => p.cleanings).filter((c) => c.completedById === userId || (!c.done && c.assigneeId === userId));
+  const done = mine.filter((c) => c.done && c.completedById === userId);
+  const passed = done.filter((c) => !c.missing).length;
+  const pctDone = done.length ? (passed / done.length) * 100 : null;
+  const late = mine.filter((c) => c.late).length;
+  const mins = median(done.map((c) => c.minutes).filter((m): m is number => m !== null));
+  const base = (no: number) => all.find((k) => k.no === no)!;
+  const k6 = base(6);
+  return [
+    {
+      ...base(10), dept: "nvdd", tier: "PI", name: "Phòng tôi dọn đạt chuẩn",
+      ...(pctDone === null ? { status: "empty" as const, value: null, detail: "Bạn chưa hoàn thành phòng nào trong kỳ", bar: undefined }
+        : { status: higher(pctDone, 100, 90), value: pct(pctDone), detail: `${passed}/${done.length} phòng đủ ảnh nghiệm thu`, bar: { fill: pctDone, mark: 100 } }),
+    },
+    {
+      ...base(11), dept: "nvdd", tier: "WIN", name: "Thời gian dọn 1 phòng của tôi",
+      ...(mins === null ? { status: "empty" as const, value: null, detail: "Chưa có lượt dọn ghi giờ bắt đầu" }
+        : { status: lower(mins, CLEAN_MINUTES_OK, 60), value: minutesTxt(mins), detail: `Trung vị của ${done.filter((c) => c.minutes !== null).length} lượt dọn` }),
+    },
+    {
+      ...base(9), dept: "nvdd", tier: "WIN", name: "Phòng tôi dọn trễ giờ khách vào",
+      ...(!mine.length ? { status: "empty" as const, value: null, detail: "Bạn chưa có lượt dọn trong kỳ" }
+        : { status: lower(late, 0, 2), value: `${late} phòng`, detail: `Trên ${mine.length} lượt dọn của bạn` }),
+    },
+    { ...k6, dept: "nvdd", tier: "KRI", name: "Đánh giá vệ sinh 5 sao của cơ sở" },
+  ];
 }

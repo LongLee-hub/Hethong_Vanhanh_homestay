@@ -144,8 +144,7 @@ describe("ma trận KPI: số liệu thật", () => {
     ]);
   });
 
-  it("chỉ Admin và quản lý xem được", async () => {
-    await expect(kpiMatrix(db, hk, "2026-12", { now })).rejects.toThrow();
+  it("nhà đầu tư không xem được Bảng KPI", async () => {
     await expect(kpiMatrix(db, inv, "2026-12", { now })).rejects.toThrow();
   });
 
@@ -176,8 +175,19 @@ describe("ma trận KPI: số liệu thật", () => {
     expect(k(14)).toMatchObject({ value: "1 đơn", status: "ok" });
     expect(k(17)).toMatchObject({ value: "500k" });
 
-    const mine = await kpiMatrix(db, mgr, "2026-12", { now });
-    expect(mine.properties.map((p) => p.id)).toEqual(["KT"]);
-    expect(mine.rows.map((r) => r.name)).toEqual(["Khương Trung"]);
+    const m = await kpiMatrix(db, mgr, "2026-12", { now });
+    expect(m.scope).toBe("dept");
+    expect(m.properties.map((p) => p.id)).toEqual(["KT"]);
+    expect(m.rows.map((r) => r.name)).toEqual(["Khương Trung"]);
+    // Quản lý cơ sở: chỉ KPI giám sát buồng phòng và CSKH, không có chỉ số Ban Giám đốc (tiền)
+    expect(m.kpis.map((x) => x.no)).toEqual([6, 7, 8, 9, 12, 13, 14, 15]);
+
+    // Buồng phòng: KPI của chính mình, không có số tiền, không có bảng cơ sở
+    const me = await kpiMatrix(db, hk, "2026-12", { now });
+    expect(me.scope).toBe("mine");
+    expect(me.rows).toEqual([]);
+    expect(me.kpis.map((x) => [x.no, x.value])).toEqual([[10, "100%"], [11, "35 phút"], [9, "0 phòng"], [6, "1/1 cơ sở"]]);
+    const other = await kpiMatrix(db, { id: "hk2", name: "Người khác", role: "HOUSEKEEPER" }, "2026-12", { now });
+    expect(other.kpis.find((x) => x.no === 10)!.status).toBe("empty");
   });
 });

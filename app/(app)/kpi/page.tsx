@@ -54,14 +54,19 @@ export default async function KpiMatrixPage({ searchParams }: { searchParams: Pr
   const extra = prop ? `&p=${prop.id}` : "";
   const sum = matrixSummary(data.kpis);
   const running = data.daysElapsed > 0 && data.daysElapsed < data.daysInMonth;
+  const mine = data.scope === "mine";
+  const has = (d: (typeof data.depts)[number]) => data.depts.includes(d);
+  const depts = DEPTS.filter((d) => has(d.key));
 
   return (
     <>
       <div className="topbar">
-        <h1>Bảng KPI</h1>
+        <h1>{mine ? "KPI của tôi" : "Bảng KPI"}</h1>
         <MonthNav month={month} path="/kpi" extra={extra} />
         <p className="sub">
-          18 chỉ số theo ma trận David Parmenter, chia theo bộ phận. {data.daysElapsed === 0
+          {mine ? "Chỉ số dọn phòng của chính bạn và đánh giá vệ sinh của cơ sở bạn phụ trách, theo ma trận David Parmenter. "
+            : data.scope === "dept" ? `Chỉ số của bộ phận ${depts.map((d) => d.name.toLowerCase()).join(" và ")}, theo ma trận David Parmenter. `
+              : "18 chỉ số theo ma trận David Parmenter, chia theo bộ phận. "}{data.daysElapsed === 0
             ? "Tháng này chưa bắt đầu."
             : running ? `Số liệu từ ${D.formatDateVN(data.from)} đến hết hôm nay ${D.formatDateVN(data.to)} (${data.daysElapsed}/${data.daysInMonth} ngày); chỉ tiêu tháng quy theo số ngày đã qua.`
               : `Số liệu cả ${D.formatMonthVN(month).toLowerCase()}.`}
@@ -78,14 +83,14 @@ export default async function KpiMatrixPage({ searchParams }: { searchParams: Pr
         <div className="panel empty">Chưa có cơ sở nào trong phạm vi bạn được xem.</div>
       ) : (
         <div className="grid">
-          <section className={`panel ${s.pulse}`} aria-label="Tình trạng 18 chỉ số">
+          <section className={`panel ${s.pulse}`} aria-label={`Tình trạng ${data.kpis.length} chỉ số`}>
             <div className={s.pulseHead}>
               <p className={s.pulseLine}>
                 <b className={s.okTxt}>{sum.ok} đạt</b>, <b className={s.warnTxt}>{sum.warn} cần chú ý</b>, <b className={s.badTxt}>{sum.bad} vượt ngưỡng</b>
-                <span> trên {sum.total - sum.none} chỉ số đo được. {sum.measured ? `${sum.measured} chỉ số đang theo dõi hoặc chưa phát sinh, ` : ""}{sum.none} chỉ số app chưa có dữ liệu.</span>
+                <span> trên {sum.total - sum.none} chỉ số đo được.{sum.measured ? ` ${sum.measured} chỉ số đang theo dõi hoặc chưa phát sinh.` : ""}{sum.none ? ` ${sum.none} chỉ số app chưa có dữ liệu.` : ""}</span>
               </p>
             </div>
-            <ol className={s.strip}>
+            <ol className={s.strip} style={{ ["--n" as string]: data.kpis.length }}>
               {data.kpis.map((k) => (
                 <li key={k.no} className={s[k.status]}>
                   <a href={`#kpi-${k.no}`} title={`${k.no}. ${k.name}: ${k.value ?? "chưa đo"} (${STATUS_TXT[k.status]})`}>
@@ -104,7 +109,7 @@ export default async function KpiMatrixPage({ searchParams }: { searchParams: Pr
               <span />
               {TIERS.map((t) => <span key={t.key}><b>{t.name}</b><small>{t.hint}</small></span>)}
             </div>
-            {DEPTS.map((d) => (
+            {depts.map((d) => (
               <div key={d.key} className={s.mRow}>
                 <div className={s.dept}><h2>{d.name}</h2><p>{d.who}</p></div>
                 {TIERS.map((t) => {
@@ -120,7 +125,7 @@ export default async function KpiMatrixPage({ searchParams }: { searchParams: Pr
             ))}
           </section>
 
-          <section className="panel">
+          {!mine && <section className="panel">
             <header>
               <div>
                 <h2>Từng cơ sở</h2>
@@ -132,44 +137,45 @@ export default async function KpiMatrixPage({ searchParams }: { searchParams: Pr
                 <thead>
                   <tr>
                     <th>Cơ sở</th>
-                    <th className="n">Lấp đầy</th>
-                    <th className="n">CP buồng phòng / DT</th>
+                    {has("bgd") && <><th className="n">Lấp đầy</th><th className="n">CP buồng phòng / DT</th></>}
                     <th className="n">Review sạch 5★</th>
                     <th className="n">Review dưới 3★</th>
                     <th className="n">Checklist đủ ảnh</th>
                     <th className="n">Dọn trễ</th>
-                    <th className="n">Phút dọn / phòng</th>
-                    <th className="n">Sự cố đang mở</th>
+                    {has("nvdd") && <th className="n">Phút dọn / phòng</th>}
+                    {has("ktbt") && <th className="n">Sự cố đang mở</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {data.rows.map((r) => (
                     <tr key={r.id}>
                       <td><Link href={`/kpi?month=${month}&p=${r.id}`}>{r.name}</Link></td>
-                      {cell(r.occupancy, (n) => `${num(n)}%`, (n) => (n >= OCCUPANCY_TARGET ? "ok" : n >= 80 ? "warn" : "bad"))}
-                      {cell(r.hkCostPct, (n) => `${num(n)}%`, (n) => (n <= HK_COST_OK ? "ok" : n <= HK_COST_MAX ? "warn" : "bad"))}
+                      {has("bgd") && cell(r.occupancy, (n) => `${num(n)}%`, (n) => (n >= OCCUPANCY_TARGET ? "ok" : n >= 80 ? "warn" : "bad"))}
+                      {has("bgd") && cell(r.hkCostPct, (n) => `${num(n)}%`, (n) => (n <= HK_COST_OK ? "ok" : n <= HK_COST_MAX ? "warn" : "bad"))}
                       <td className={`n st-${r.cleanFive >= r.cleanFiveNeed ? "ok" : "warn"}`}>{r.cleanFive}<span className="s">cần {r.cleanFiveNeed}</span></td>
                       <td className={`n st-${r.lowReviews ? "bad" : "ok"}`}>{r.lowReviews}</td>
                       {cell(r.checklistPct, (n) => `${num(n)}%`, (n) => (n >= 100 ? "ok" : n >= 90 ? "warn" : "bad"))}
                       <td className={`n st-${r.late === 0 ? "ok" : r.late <= 2 ? "warn" : "bad"}`}>{r.late}</td>
-                      {cell(r.cleanMinutes, String, (n) => (n <= CLEAN_MINUTES_OK ? "ok" : n <= 60 ? "warn" : "bad"))}
-                      <td className={`n st-${r.openIssues ? "warn" : "ok"}`}>{r.openIssues}</td>
+                      {has("nvdd") && cell(r.cleanMinutes, String, (n) => (n <= CLEAN_MINUTES_OK ? "ok" : n <= 60 ? "warn" : "bad"))}
+                      {has("ktbt") && <td className={`n st-${r.openIssues ? "warn" : "ok"}`}>{r.openIssues}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
+          </section>}
 
           <section className={`panel ${s.notes}`}>
             <h2>Cách tính</h2>
             <ul>
-              <li>Lấp đầy chỉ tính đêm bán trên đêm mở bán; thuê giờ không tính vào lấp đầy nhưng có trong doanh thu.</li>
-              <li>Chi phí buồng phòng là các loại chi trực tiếp của cơ sở có tên chứa dọn dẹp, buồng phòng, giặt, nhu yếu phẩm, vật tư tiêu hao, amenities; tháng hạch toán là tháng chi tiền.</li>
+              {mine && <li>Chỉ tính phòng bạn bấm hoàn thành, và phòng được giao cho bạn mà chưa xong. Phòng đạt chuẩn là phòng đủ ảnh nghiệm thu.</li>}
+              {has("bgd") && <li>Lấp đầy chỉ tính đêm bán trên đêm mở bán; thuê giờ không tính vào lấp đầy nhưng có trong doanh thu.</li>}
+              {has("bgd") && <li>Chi phí buồng phòng là các loại chi trực tiếp của cơ sở có tên chứa dọn dẹp, buồng phòng, giặt, nhu yếu phẩm, vật tư tiêu hao, amenities; tháng hạch toán là tháng chi tiền.</li>}
               <li>Dọn trễ: checklist xong sau giờ khách kế tiếp vào phòng, hoặc chưa xong khi khách đã đến.</li>
-              <li>Thời gian dọn tính từ lúc tick hoặc chụp mục checklist đầu tiên đến lúc bấm xong, lấy trung vị. App bắt đầu ghi giờ bắt đầu từ bản này nên các tháng trước chưa có số.</li>
-              <li>Sự cố tái phát: cùng phòng, cùng loại sự cố lại được báo trong 30 ngày sau khi đóng.</li>
-              <li>Chỉ số &quot;Chưa có dữ liệu&quot; cần nguồn ngoài app (thứ hạng listing, đối soát chủ đầu tư, danh sách backup) và chưa được chấm.</li>
+              <li>Đánh giá vệ sinh tính theo tháng khách trả phòng; cần 5 review sạch sẽ 5★ mỗi cơ sở mỗi tháng, quy theo số ngày đã qua, và không review nào dưới 3★.</li>
+              {(mine || has("nvdd")) && <li>Thời gian dọn tính từ lúc tick hoặc chụp mục checklist đầu tiên đến lúc bấm xong, lấy trung vị. App bắt đầu ghi giờ bắt đầu từ bản này nên các tháng trước chưa có số.</li>}
+              {(has("ktbt") || has("cskh")) && <li>Sự cố tái phát: cùng phòng, cùng loại sự cố lại được báo trong 30 ngày sau khi đóng.</li>}
+              {sum.none > 0 && <li>Chỉ số &quot;Chưa có dữ liệu&quot; cần nguồn ngoài app (thứ hạng listing, đối soát chủ đầu tư, danh sách backup) và chưa được chấm.</li>}
             </ul>
           </section>
         </div>
