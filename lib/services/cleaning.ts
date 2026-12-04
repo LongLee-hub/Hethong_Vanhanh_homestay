@@ -1,6 +1,6 @@
 // Dọn phòng: bảng phòng cho buồng phòng, checklist có ảnh bắt buộc, lịch tuần, sự cố cơ sở vật chất,
 // Daily report cho quản lý và cảnh báo (phòng sắp có khách mà chưa dọn, hết ca còn phòng, thiếu ảnh, sự cố để lâu).
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
 import { alerts, attendance, bookings, checklistResults, facilityIssues, properties, rooms, tasks, users } from "../db/schema";
@@ -264,7 +264,7 @@ export async function toggleChecklistItem(db: DB, user: SessionUser, taskId: str
   if (!list[index]) throw badRequest("Không có mục này");
   list[index] = { ...list[index], done };
   await writeChecklist(db, taskId, list);
-  if (t.status === "TODO") await db.update(tasks).set({ status: "IN_PROGRESS" }).where(eq(tasks.id, taskId));
+  if (t.status === "TODO") await db.update(tasks).set({ status: "IN_PROGRESS", startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
 }
 
 /** Gắn ảnh cho một mục checklist (chụp lại thì thay ảnh cũ). Ảnh cũng vào danh sách ảnh nghiệm thu của việc. */
@@ -277,7 +277,7 @@ export async function setChecklistPhoto(db: DB, user: SessionUser, taskId: strin
   // Có ảnh tức là đã làm mục đó: tick luôn cho nhân viên đỡ một thao tác
   list[index] = { ...list[index], photo: url, done: true };
   await writeChecklist(db, taskId, list);
-  await db.update(tasks).set({ photoUrls: [...t.photoUrls, url], status: t.status === "TODO" ? "IN_PROGRESS" : t.status }).where(eq(tasks.id, taskId));
+  await db.update(tasks).set({ photoUrls: [...t.photoUrls, url], status: t.status === "TODO" ? "IN_PROGRESS" : t.status, startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
 }
 
 /** Hoàn thành phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */
@@ -576,6 +576,44 @@ export function weekStart(date: string) {
   return D.addDays(date, dow === 0 ? -6 : 1 - dow);
 }
 
+/** Kết quả một lượt dọn: trễ = xong sau giờ khách kế tiếp đến (hoặc chưa xong khi khách đã đến / ngày đã qua), thiếu ảnh nghiệm thu, số phút dọn. */
+export interface CleaningOutcome {
+  t: typeof tasks.$inferSelect;
+  date: string;
+  done: boolean;
+  late: boolean;
+  missing: boolean;
+  /** Phút từ lúc bắt đầu (mục checklist đầu tiên) đến lúc bấm xong; null = chưa xong hoặc chưa ghi giờ bắt đầu. */
+  minutes: number | null;
+}
+
+/** Mọi lượt dọn (trừ việc đã hủy) có hạn trong khoảng ngày [from, to] giờ VN của các cơ sở, kèm đánh giá trễ / thiếu ảnh. Dùng cho báo cáo tuần và Bảng KPI. */
+export async function cleaningOutcomes(db: DB, ids: string[], from: string, to: string, now = new Date()): Promise<CleaningOutcome[]> {
+  if (!ids.length) return [];
+  const today = D.todayVN(now);
+  const h = await stayHours(db);
+  const [ts, arrivals] = await Promise.all([
+    db.select().from(tasks).where(and(inArray(tasks.propertyId, ids), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
+      gte(tasks.dueAt, at(from, "00:00")), lt(tasks.dueAt, at(D.addDays(to, 1), "00:00")))),
+    arrivalsBetween(db, ids, from, to, h),
+  ]);
+  const cls = ts.length ? await db.select().from(checklistResults).where(inArray(checklistResults.taskId, ts.map((t) => t.id))) : [];
+  const tb = ts.map((t) => t.bookingId).filter(Boolean) as string[];
+  const outs = tb.length ? await db.select({ id: bookings.id, checkOut: bookings.checkOut, checkOutAt: bookings.checkOutAt }).from(bookings).where(inArray(bookings.id, tb)) : [];
+  const leave = new Map(outs.map((b) => [b.id, departureOf(b, h)]));
+  return ts.map((t) => {
+    const cl = (cls.find((c) => c.taskId === t.id)?.results ?? []) as ChecklistItem[];
+    const st = checklistStats(cl, t.photoUrls);
+    const date = dayVN(t.dueAt);
+    const out = t.bookingId ? leave.get(t.bookingId) : undefined;
+    const guestAt = nextArrival(arrivals, t.roomId, out && dayVN(out) === date ? out : at(date, "00:00"), t.bookingId)?.at ?? null;
+    const done = t.status === "DONE";
+    const late = guestAt ? (done ? t.completedAt! > guestAt : now > guestAt) : !done && date < today;
+    const minutes = done && t.startedAt && t.completedAt ? Math.max(0, Math.round((t.completedAt.getTime() - t.startedAt.getTime()) / 60_000)) : null;
+    return { t, date, done, late, missing: done && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0), minutes };
+  });
+}
+
 /** Báo cáo tuần (thứ Hai – Chủ nhật): ô từng cơ sở × ngày, và tổng hợp theo nhân viên. */
 export async function cleaningWeeklyReport(db: DB, user: SessionUser, anyDay = D.todayVN(), now = new Date()) {
   if (!canViewCleaningReport(user)) throw forbidden();
@@ -587,31 +625,14 @@ export async function cleaningWeeklyReport(db: DB, user: SessionUser, anyDay = D
     .where(and(inArray(properties.id, allowed), eq(properties.active, true))).orderBy(asc(properties.name)) : [];
   const ids = props.map((p) => p.id);
   if (!ids.length) return { from, days, grid: [], staff: [], totals: { total: 0, done: 0, onTime: 0, missingPhotos: 0, supportShifts: 0, issuesNew: 0, issuesClosed: 0 } };
-  const h = await stayHours(db);
-  const [ts, shifts, issues, arrivals] = await Promise.all([
-    db.select().from(tasks).where(and(inArray(tasks.propertyId, ids), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
-      gte(tasks.dueAt, at(from, "00:00")), lt(tasks.dueAt, at(D.addDays(from, 7), "00:00")))),
+  const [info, shifts, issues] = await Promise.all([
+    cleaningOutcomes(db, ids, from, D.addDays(from, 6), now),
     db.select().from(attendance).where(and(inArray(attendance.propertyId, ids), gte(attendance.date, from), lte(attendance.date, D.addDays(from, 6)))),
     db.select().from(facilityIssues).where(and(inArray(facilityIssues.propertyId, ids), or(
       and(gte(facilityIssues.reportedAt, at(from, "00:00")), lt(facilityIssues.reportedAt, at(D.addDays(from, 7), "00:00"))),
       and(gte(facilityIssues.resolvedAt, at(from, "00:00")), lt(facilityIssues.resolvedAt, at(D.addDays(from, 7), "00:00"))),
     ))),
-    arrivalsBetween(db, ids, from, D.addDays(from, 6), h),
   ]);
-  const cls = ts.length ? await db.select().from(checklistResults).where(inArray(checklistResults.taskId, ts.map((t) => t.id))) : [];
-  const tb = ts.map((t) => t.bookingId).filter(Boolean) as string[];
-  const outs = tb.length ? await db.select({ id: bookings.id, checkOut: bookings.checkOut, checkOutAt: bookings.checkOutAt }).from(bookings).where(inArray(bookings.id, tb)) : [];
-  const leave = new Map(outs.map((b) => [b.id, departureOf(b, h)]));
-  const info = ts.map((t) => {
-    const cl = (cls.find((c) => c.taskId === t.id)?.results ?? []) as ChecklistItem[];
-    const st = checklistStats(cl, t.photoUrls);
-    const date = dayVN(t.dueAt);
-    const out = t.bookingId ? leave.get(t.bookingId) : undefined;
-    const guestAt = nextArrival(arrivals, t.roomId, out && dayVN(out) === date ? out : at(date, "00:00"), t.bookingId)?.at ?? null;
-    const done = t.status === "DONE";
-    const late = guestAt ? (done ? t.completedAt! > guestAt : now > guestAt) : !done && date < today;
-    return { t, date, done, late, missing: done && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0) };
-  });
   const grid = props.map((p) => ({
     propertyId: p.id, name: p.name,
     cells: days.map((d) => {

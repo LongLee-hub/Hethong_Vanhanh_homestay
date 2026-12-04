@@ -433,6 +433,8 @@ export const tasks = pgTable(
     dueAt: ts("due_at").notNull(),
     priority: priorityEnum("priority").notNull().default("MEDIUM"),
     status: taskStatusEnum("status").notNull().default("TODO"),
+    /** Lúc bắt đầu làm (tick hoặc chụp mục đầu tiên), để đo thời gian dọn một phòng (Bảng KPI). */
+    startedAt: ts("started_at"),
     completedAt: ts("completed_at"),
     /** Người bấm hoàn thành (có thể là người ca hỗ trợ, khác người được giao). */
     completedById: text("completed_by_id"),

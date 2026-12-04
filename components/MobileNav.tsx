@@ -13,6 +13,7 @@ const ICON: Record<string, string> = {
   "/expenses": "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   "/settlements": "M4 7h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h12v4M16 13.5h.01",
   "/payouts": "M3 7h18v12H3zM3 11h18M7 15h4M16 3l-4 4-4-4",
+  "/kpi": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   "/reports": "M3 21h18M6 17v-5M11 17V6M16 17v-8M21 17v-3",
   "/tasks": "M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5",
   "/don-dep": "M4 21h16M6 21V10l6-6 6 6v11M10 21v-5h4v5M9 12h.01M15 12h.01",

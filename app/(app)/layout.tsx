@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/payouts", "Payout", can(user, "viewFee")],
     ["/reports", "Báo cáo NĐT", can(user, "viewFee")],
     ["/reviews", "Đánh giá", can(user, "viewReviews")],
+    ["/kpi", "Bảng KPI", can(user, "admin") || user.role === "MANAGER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
     ["/daily-report", "Daily report", can(user, "assignTask")],

@@ -1,5 +1,5 @@
 // Công việc, checklist, chấm công (Đặc tả 7.5, 7.6).
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
 import { attendance, bookings, checklistResults, properties, rooms, tasks, userPropertyAccess, users } from "../db/schema";
@@ -155,7 +155,7 @@ export async function updateChecklist(db: DB, user: SessionUser, taskId: string,
   const prev = new Map(((cur?.results ?? []) as ChecklistItem[]).map((r) => [r.item, r]));
   const results = input.map((r) => ({ ...prev.get(r.item), ...r }));
   await db.insert(checklistResults).values({ taskId, results }).onConflictDoUpdate({ target: checklistResults.taskId, set: { results } });
-  if (t.status === "TODO") await db.update(tasks).set({ status: "IN_PROGRESS" }).where(eq(tasks.id, taskId));
+  if (t.status === "TODO") await db.update(tasks).set({ status: "IN_PROGRESS", startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
 }
 
 export async function addTaskPhoto(db: DB, user: SessionUser, taskId: string, url: string) {
@@ -172,14 +172,14 @@ export async function setTaskStatus(db: DB, user: SessionUser, taskId: string, s
     if (why) throw badRequest(why);
   }
   const done = status === "DONE";
-  await db.update(tasks).set({ status, completedAt: done ? new Date() : null, completedById: done ? user.id : null }).where(eq(tasks.id, taskId));
+  await db.update(tasks).set({ status, completedAt: done ? new Date() : null, completedById: done ? user.id : null, ...(status === "IN_PROGRESS" ? { startedAt: sql`coalesce(${tasks.startedAt}, now())` } : status === "TODO" ? { startedAt: null } : {}) }).where(eq(tasks.id, taskId));
   // Việc định kỳ: hoàn thành thì sinh lần kế tiếp
   if (status === "DONE" && t.recurrenceRule?.startsWith("monthly:")) {
     const dueVN = new Date(t.dueAt.getTime() + 7 * 3600_000).toISOString();
     const nm = D.nextMonth(dueVN.slice(0, 7));
     const day = Math.min(Number(t.recurrenceRule.split(":")[1]), D.daysInMonth(nm));
     const next = new Date(`${nm}-${String(day).padStart(2, "0")}T${dueVN.slice(11, 19)}+07:00`);
-    const { id: _id, completedAt: _c, photoUrls: _p, status: _s, ...rest } = t;
+    const { id: _id, completedAt: _c, photoUrls: _p, status: _s, startedAt: _st, ...rest } = t;
     await db.insert(tasks).values({ ...rest, dueAt: next, status: "TODO", photoUrls: [] });
   }
 }

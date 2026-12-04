@@ -232,6 +232,13 @@
       "when": 1795536000000,
       "tag": "0031_area_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795622400000,
+      "tag": "0032_task_started_at",
+      "breakpoints": true
     }
   ]
 }
