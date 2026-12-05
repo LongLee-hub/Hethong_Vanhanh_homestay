@@ -1,5 +1,5 @@
 "use client";
-// Ô chọn ảnh: nén về tối đa 1600px JPEG trước khi gửi (Đặc tả mục 3: nén trước khi tải lên).
+// Ô chọn ảnh: nén về tối đa 1280px JPEG trước khi gửi (Đặc tả mục 3: nén trước khi tải lên).
 // camera: mở thẳng máy ảnh trên điện thoại; mặc định cho chọn ảnh có sẵn trong thư viện.
 export function PhotoInput({ name, required, label, camera }: { name: string; required?: boolean; label: string; camera?: boolean }) {
   async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -8,12 +8,12 @@ export function PhotoInput({ name, required, label, camera }: { name: string; re
     if (!f || !f.type.startsWith("image/")) return;
     try {
       const bmp = await createImageBitmap(f);
-      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
       const c = document.createElement("canvas");
       c.width = Math.round(bmp.width * k);
       c.height = Math.round(bmp.height * k);
       c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-      const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+      const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.75));
       if (!blob) return;
       const dt = new DataTransfer();
       dt.items.add(new File([blob], f.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));

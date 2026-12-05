@@ -5,7 +5,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { requireUser } from "@/lib/server";
-import { photoHref } from "@/lib/storage";
+import { photoHref, photoThumbHref } from "@/lib/storage";
 import { staffForProperties, visibleProperties } from "@/lib/queries";
 import {
   canViewCleaningReport, cleaningDailyReport, cleaningWeeklyReport, dayVN, hmVN, ISSUE_CATEGORY, weekStart,
@@ -229,7 +229,7 @@ export default async function DailyReport({ searchParams }: { searchParams: Prom
                     {c.photos.map((p, i) => p.url ? (
                       <a key={i} href={photoHref(p.url)} target="_blank" rel="noreferrer" title={p.item}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={photoHref(p.url)} alt={p.item} loading="lazy" />
+                        <img src={photoThumbHref(p.url)} alt={p.item} loading="lazy" />
                       </a>
                     ) : <span key={i} className="clean-slot-missing">Thiếu ảnh: {p.item.toLowerCase()}</span>)}
                     {!c.photos.length && <span className="small muted">Việc cũ, không có checklist ảnh.</span>}

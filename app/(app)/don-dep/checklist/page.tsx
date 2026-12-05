@@ -7,7 +7,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { PhotoInput } from "@/components/PhotoInput";
 import { requireUser } from "@/lib/server";
 import { visibleProperties } from "@/lib/queries";
-import { photoHref } from "@/lib/storage";
+import { photoHref, photoThumbHref } from "@/lib/storage";
 import { canEditChecklist, canEditDefault, CHECKLIST_TYPES, checklistTypeName, effectiveTemplate, isChecklistType, MAX_STEPS, propertiesWithOwnTemplate, type ChecklistStep, type ChecklistType } from "@/lib/services/checklists";
 import { CleanNav } from "../nav";
 import { addStepAction, deleteOwnAction, moveStepAction, removeStepAction, updateStepAction } from "./actions";
@@ -112,7 +112,7 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
                 {s.sample && (
                   <a className="ck-sample" href={photoHref(s.sample)} target="_blank" rel="noreferrer" title="Xem ảnh mẫu">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={photoHref(s.sample)} alt={`Ảnh mẫu: ${s.item}`} loading="lazy" />
+                    <img src={photoThumbHref(s.sample)} alt={`Ảnh mẫu: ${s.item}`} loading="lazy" />
                   </a>
                 )}
                 {editable && (

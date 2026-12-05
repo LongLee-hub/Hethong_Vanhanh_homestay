@@ -1,5 +1,5 @@
 "use client";
-// Nút chụp ảnh cho một mục checklist: mở thẳng camera sau, nén ảnh về 1600px rồi tự gửi, không cần bấm thêm nút lưu.
+// Nút chụp ảnh cho một mục checklist: mở thẳng camera sau, nén ảnh về 1280px rồi tự gửi, không cần bấm thêm nút lưu.
 import { useActionState, useRef } from "react";
 
 type State = { ok: boolean; error?: string } | null;
@@ -22,12 +22,12 @@ export function ItemPhotoButton({ action, taskId, extra, index, item, taken }: {
     if (!f) return;
     try {
       const bmp = await createImageBitmap(f);
-      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
       const c = document.createElement("canvas");
       c.width = Math.round(bmp.width * k);
       c.height = Math.round(bmp.height * k);
       c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-      const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+      const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.75));
       if (blob) {
         const dt = new DataTransfer();
         dt.items.add(new File([blob], "checklist.jpg", { type: "image/jpeg" }));

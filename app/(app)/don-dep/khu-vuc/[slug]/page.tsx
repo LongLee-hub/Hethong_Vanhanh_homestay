@@ -7,7 +7,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { ItemPhotoButton } from "@/components/ItemPhotoButton";
 import { requireUser } from "@/lib/server";
-import { photoHref } from "@/lib/storage";
+import { photoHref, photoThumbHref } from "@/lib/storage";
 import { areaBySlug } from "@/lib/services/areas";
 import { areaCheck, AREA_STATE_LABEL } from "@/lib/services/area-checks";
 import { hmVN } from "@/lib/services/cleaning";
@@ -70,14 +70,14 @@ export default async function AreaChecklist({ params, searchParams }: { params: 
               {it.sample && (
                 <a className="clean-sample" href={photoHref(it.sample)} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoHref(it.sample)} alt="" loading="lazy" />Xem ảnh mẫu
+                  <img src={photoThumbHref(it.sample)} alt="" loading="lazy" />Xem ảnh mẫu
                 </a>
               )}
             </span>
             {it.photo && (
               <a href={photoHref(it.photo)} target="_blank" rel="noreferrer" className="clean-thumb">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoHref(it.photo)} alt={`Ảnh: ${it.item}`} loading="lazy" />
+                <img src={photoThumbHref(it.photo)} alt={`Ảnh: ${it.item}`} loading="lazy" />
               </a>
             )}
             {it.needPhoto && !closed && <ItemPhotoButton action={areaPhotoAction} extra={hidden} index={i} item={it.item} taken={!!it.photo} />}

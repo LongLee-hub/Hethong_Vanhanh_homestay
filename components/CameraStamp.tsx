@@ -183,9 +183,9 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
     }
   }
 
-  /** Vẽ nguồn ảnh lên canvas tối đa 1600px, in dấu, rồi gắn vào ô file ẩn của form. */
+  /** Vẽ nguồn ảnh lên canvas tối đa 1280px, in dấu, rồi gắn vào ô file ẩn của form. */
   async function finish(src: CanvasImageSource, sw: number, sh: number, mirror: boolean) {
-    const k = Math.min(1, 1600 / Math.max(sw, sh));
+    const k = Math.min(1, 1280 / Math.max(sw, sh));
     const c = document.createElement("canvas");
     c.width = Math.round(sw * k);
     c.height = Math.round(sh * k);
@@ -198,7 +198,7 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
     if (!addr && pending.current) addr = await Promise.race([pending.current, new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
     setShotAddress(addr);
     drawStamp(ctx, c.width, c.height, new Date(), place, geo, addr, userName, shiftLabel, mode);
-    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.75));
     if (!blob || !fileInput.current) return;
     const dt = new DataTransfer();
     lastFile.current = new File([blob], `cham-cong-${Date.now()}.jpg`, { type: "image/jpeg" });

@@ -6,7 +6,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { ItemPhotoButton } from "@/components/ItemPhotoButton";
 import { requireUser } from "@/lib/server";
-import { photoHref } from "@/lib/storage";
+import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
 import { completeCleaningAction, itemPhotoAction, toggleItemAction } from "../actions";
 
@@ -71,14 +71,14 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
               {c.sample && (
                 <a className="clean-sample" href={photoHref(c.sample)} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoHref(c.sample)} alt="" loading="lazy" />Xem ảnh mẫu
+                  <img src={photoThumbHref(c.sample)} alt="" loading="lazy" />Xem ảnh mẫu
                 </a>
               )}
             </span>
             {c.photo && (
               <a href={photoHref(c.photo)} target="_blank" rel="noreferrer" className="clean-thumb">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoHref(c.photo)} alt={`Ảnh: ${c.item}`} loading="lazy" />
+                <img src={photoThumbHref(c.photo)} alt={`Ảnh: ${c.item}`} loading="lazy" />
               </a>
             )}
             {c.needPhoto && !closed && <ItemPhotoButton action={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
