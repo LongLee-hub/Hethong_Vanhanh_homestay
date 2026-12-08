@@ -95,12 +95,28 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
   const maxAvg = Math.max(1, ...rows.map((r) => r.s.avgOrder));
 
   // Theo phòng khi đang xem một cơ sở
+  const roomOrders = (roomId: string, m: string) => data.all.filter((o) => o.roomId === roomId && D.monthOf(o.checkIn) === m);
   const roomRows = prop
     ? prop.rooms
-        .map((r) => ({ r, s: orderStats(data.current.filter((o) => o.roomId === r.id)) }))
-        .filter((x) => x.s.orders || x.s.cancelled || !x.r.closedOn)
-        .sort((a, b) => b.s.value - a.s.value)
+        .map((r) => {
+          const mine = roomOrders(r.id, month);
+          const prevRows = roomOrders(r.id, prevM);
+          return {
+            r,
+            s: orderStats(mine),
+            pv: orderStats(prevRows),
+            d: dailyRate(mine, month, today),
+            dp: dailyRate(prevRows, prevM, today),
+            trend: data.months.map((m) => orderStats(roomOrders(r.id, m))),
+          };
+        })
+        .filter((x) => x.s.orders || x.s.cancelled || x.trend.some((t) => t.orders) || !x.r.closedOn)
+        .sort((a, b) => b.s.value - a.s.value || b.s.orders - a.s.orders)
     : [];
+  const roomMaxOrders = Math.max(1, ...roomRows.map((x) => x.s.orders));
+  const roomMaxDay = Math.max(1, ...roomRows.flatMap((x) => x.d.daily));
+  const roomMaxTrend = Math.max(1, ...roomRows.flatMap((x) => x.trend.map((t) => t.orders)));
+  const dayList = dr.daily.map((_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
 
   const trendMax = Math.max(1, ...data.months.map((m) => data.total[m].orders));
   const leadTotal = Object.values(cur.leadBuckets).reduce((s, v) => s + v, 0);
@@ -207,24 +223,101 @@ export default async function OrdersDashboard({ searchParams }: { searchParams: 
           )}
 
           {prop && (
-            <section className="panel">
-              <header><div><h2>Từng phòng</h2><p>Xếp theo tổng giá trị đơn trong tháng.</p></div></header>
-              <div className="tbl-wrap">
-                <table className="od-table">
-                  <thead><tr><th>Phòng</th><th className="n">Số đơn</th><th className="n">Giá trị TB / đơn</th><th className="n">Giá TB / đêm</th><th className="n">Đêm TB / đơn</th><th className="n">Hủy</th><th className="n">Tổng giá trị</th></tr></thead>
-                  <tbody>
-                    {roomRows.map(({ r, s }) => (
-                      <tr key={r.id}>
-                        <td><b>{r.name}</b>{r.closedOn && <span className="s">Đã đóng</span>}</td>
-                        <td className="n">{s.orders}</td><td className="n">{short(s.avgOrder)}</td><td className="n">{short(s.adr)}</td>
-                        <td className="n">{num(s.avgNights)}</td><td className="n">{s.cancelled}</td><td className="n"><b>{short(s.value)}</b></td>
+            <>
+              <section className="panel">
+                <header><div><h2>Chỉ số từng phòng</h2><p>Xếp theo tổng giá trị đơn trong tháng. Mũi tên so với {vs}.</p></div></header>
+                <div className="tbl-wrap">
+                  <table className="od-table">
+                    <thead>
+                      <tr>
+                        <th>Phòng</th><th>Số đơn</th><th className="n">Đơn / ngày</th><th className="n">Giá trị TB / đơn</th>
+                        <th className="n">Giá TB / đêm</th><th className="n">Đêm TB / đơn</th><th className="n">Hủy</th>
+                        <th className="n">Đặt trước</th><th>Kênh chính</th><th className="n">Tổng giá trị</th>
                       </tr>
-                    ))}
-                    {!roomRows.length && <tr><td colSpan={7} className="muted small">Chưa có phòng nào.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                    </thead>
+                    <tbody>
+                      {roomRows.map(({ r, s, pv, d, dp }) => {
+                        const dOrders = isCurrent ? null : pctChange(s.orders, pv.orders);
+                        const dRate = d.rate !== null && dp.rate ? pctChange(d.rate, dp.rate) : null;
+                        const dAvg = pctChange(s.avgOrder, pv.avgOrder);
+                        const arrow = (x: number | null) => x !== null && x !== 0 && <span className={`s ${x > 0 ? "pos" : "neg"}`}>{x > 0 ? "▲" : "▼"}{pct(Math.abs(x))}</span>;
+                        const top = s.byChannel[0];
+                        return (
+                          <tr key={r.id}>
+                            <td><b>{r.name}</b><span className="s">{r.closedOn ? "Đã đóng" : `${s.nightlyOrders} đêm · ${s.hourlyOrders} giờ`}</span></td>
+                            <td className="od-barcell">
+                              <span className="num"><b>{s.orders}</b>{dOrders !== null && dOrders !== 0 && <small className={dOrders > 0 ? "up" : "down"}>{dOrders > 0 ? "▲" : "▼"}{pct(Math.abs(dOrders))}</small>}</span>
+                              <i style={{ width: `${(s.orders / roomMaxOrders) * 100}%` }} />
+                            </td>
+                            <td className="n"><b>{rateText(d.rate)}</b>{arrow(dRate)}</td>
+                            <td className="n">{s.orders ? short(s.avgOrder) : "—"}{s.orders > 0 && pv.orders > 0 && arrow(dAvg)}</td>
+                            <td className="n">{s.adr ? short(s.adr) : "—"}</td>
+                            <td className="n">{s.nightlyOrders ? num(s.avgNights) : "—"}</td>
+                            <td className={`n ${s.cancelRate >= 15 ? "neg" : ""}`}>{pct(s.cancelRate)}<span className="s">{s.cancelled} đơn</span></td>
+                            <td className="n">{s.leadAvg === null ? "—" : `${num(s.leadAvg)} ng`}</td>
+                            <td className="nowrap">{top ? <><span className="od-dot" style={{ background: chColor(top.channel) }} />{top.channel}<span className="s">{pct(Math.round((top.orders / s.orders) * 100))} số đơn</span></> : "—"}</td>
+                            <td className="n"><b>{short(s.value)}</b><span className="s">{cur.value ? pct(Math.round((s.value / cur.value) * 1000) / 10) : "—"} cơ sở</span></td>
+                          </tr>
+                        );
+                      })}
+                      {!roomRows.length && <tr><td colSpan={10} className="muted small">Chưa có phòng nào.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="panel od-trend-panel">
+                <header><div><h2>Đơn từng phòng theo ngày</h2><p>Mỗi ô là số đơn nhận phòng trong ngày; ô càng đậm càng nhiều đơn.{isCurrent ? " Ô có viền nét đứt là ngày tới, khách đã đặt trước." : ""}</p></div></header>
+                <div className="tbl-wrap">
+                  <table className="od-grid-tbl">
+                    <thead>
+                      <tr>
+                        <th>Phòng</th>
+                        {dayList.map((day, i) => <th key={day} className={`${weekdayIndex(day) >= 5 ? "wkend" : ""} ${day === today ? "today" : ""}`}>{i + 1}</th>)}
+                        <th className="n">Tổng</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {roomRows.map(({ r, d }) => (
+                        <tr key={r.id}>
+                          <th scope="row">{r.name}</th>
+                          {d.daily.map((n, i) => (
+                            <td key={i} className={`${dayList[i] > today ? "ahead" : ""} ${n / roomMaxDay > 0.45 ? "hi" : ""}`} title={`${r.name}, ${D.formatDateVN(dayList[i])}: ${n} đơn`}
+                              style={n ? { ["--od-a" as string]: String(0.18 + 0.82 * (n / roomMaxDay)) } : undefined}>
+                              {n ? <span>{n}</span> : null}
+                            </td>
+                          ))}
+                          <td className="n"><b>{d.daily.reduce((a, b) => a + b, 0)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="panel od-trend-panel">
+                <header><div><h2>Xu hướng từng phòng {data.months.length} tháng</h2><p>Số đơn mỗi tháng; dòng nhỏ là giá trị trung bình mỗi đơn.</p></div></header>
+                <div className="tbl-wrap">
+                  <table className="od-table od-room-trend">
+                    <thead><tr><th>Phòng</th>{data.months.map((m) => <th key={m} className={`n ${m === month ? "on" : ""}`}>{ml(m)}</th>)}</tr></thead>
+                    <tbody>
+                      {roomRows.map(({ r, trend }) => (
+                        <tr key={r.id}>
+                          <td><b>{r.name}</b></td>
+                          {trend.map((t, i) => (
+                            <td key={data.months[i]} className={`n ${data.months[i] === month ? "on" : ""}`}>
+                              <span className="od-mini"><i style={{ width: `${(t.orders / roomMaxTrend) * 100}%` }} /></span>
+                              <b>{t.orders || "—"}</b>
+                              {t.orders > 0 && <span className="s">{short(t.avgOrder)}</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
           )}
 
           <section className="panel od-trend-panel">

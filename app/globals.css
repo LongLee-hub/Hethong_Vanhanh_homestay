@@ -709,3 +709,21 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
   .od-days { overflow-x: auto; grid-template-columns: repeat(var(--od-n, 30), 22px); padding-bottom: 4px; }
   .od-days .col { height: 100px; }
 }
+/* Phân tích đơn: lưới phòng × ngày và xu hướng từng phòng */
+.od-grid-tbl { border-collapse: separate; border-spacing: 3px; font-variant-numeric: tabular-nums; }
+.od-grid-tbl th { font-size: .74rem; font-weight: 500; color: var(--muted); padding: 2px; text-align: center; border: 0; }
+.od-grid-tbl thead th.wkend { color: var(--ink); font-weight: 700; }
+.od-grid-tbl thead th.today { background: var(--ink); color: var(--surface); border-radius: 4px; }
+.od-grid-tbl tbody th { text-align: left; font-size: .86rem; font-weight: 600; color: var(--ink); padding-right: 10px; white-space: nowrap; position: sticky; left: 0; background: var(--surface); }
+.od-grid-tbl td { width: 26px; min-width: 26px; height: 28px; padding: 0; text-align: center; border-radius: 5px; background: var(--surface-2); border: 0; font-size: .74rem; font-weight: 600; }
+.od-grid-tbl td[style] { background: color-mix(in srgb, var(--brand) calc(var(--od-a) * 100%), var(--surface-2)); }
+.od-grid-tbl td[style] span { color: var(--ink); }
+.od-grid-tbl td.hi span { color: var(--surface); }
+.od-grid-tbl td.ahead { outline: 1px dashed var(--line); outline-offset: -1px; }
+.od-grid-tbl td.n { width: auto; background: none; text-align: right; padding-left: 8px; font-size: .86rem; }
+.od-room-trend td { min-width: 84px; }
+.od-room-trend th.on, .od-room-trend td.on { background: var(--surface-2); }
+.od-room-trend td .s { display: block; }
+.od-mini { display: block; height: 4px; border-radius: 999px; background: var(--surface-2); margin-bottom: 6px; overflow: hidden; }
+.od-room-trend td.on .od-mini { background: var(--surface); }
+.od-mini i { display: block; height: 100%; background: var(--brand); border-radius: 999px; margin-left: auto; }
