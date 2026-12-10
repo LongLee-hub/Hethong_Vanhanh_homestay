@@ -6,6 +6,7 @@ type User = Awaited<ReturnType<typeof requireUser>>;
 /** Các mục menu mà người dùng được xem, theo thứ tự hiển thị. Mục đầu tiên là trang mở ra khi vào "/". */
 export function navFor(user: User): [string, string][] {
   return ([
+    ["/daily-report", "Daily report", can(user, "assignTask")],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
     ["/expenses", "Chi phí", can(user, "viewFinance")],
     ["/settlements", "Quyết toán", can(user, "viewFee")],
@@ -15,7 +16,6 @@ export function navFor(user: User): [string, string][] {
     ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
-    ["/daily-report", "Daily report", can(user, "assignTask")],
     // Buồng phòng làm việc ở tab Dọn phòng; tab Công việc chỉ còn cho quản lý/kế toán/admin (giao việc, xử lý đánh giá)
     ["/tasks", "Công việc", can(user, "workTask") && user.role !== "HOUSEKEEPER"],
     ["/attendance", "Chấm công", can(user, "clock") || can(user, "viewAllAttendance")],
@@ -27,7 +27,7 @@ export function navFor(user: User): [string, string][] {
 
 /** Trang chính của từng vai trò (thay cho trang Tổng quan đã bỏ). */
 const HOME: Record<User["role"], string> = {
-  ADMIN: "/settlements",
+  ADMIN: "/daily-report",
   ACCOUNTANT: "/expenses",
   INVESTOR: "/settlements",
   MANAGER: "/daily-report",

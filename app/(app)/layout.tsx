@@ -9,7 +9,7 @@ const ROLE_LABEL = { ADMIN: "Admin LOCI", INVESTOR: "Nhà đầu tư", MANAGER: 
 
 // 4 mục đặt trên thanh tab dưới của điện thoại, theo việc mỗi vai trò mở nhiều nhất; còn lại nằm trong "Thêm".
 const MOBILE_PRIMARY = {
-  ADMIN: ["/settlements", "/expenses", "/reports", "/kpi"],
+  ADMIN: ["/daily-report", "/settlements", "/expenses", "/reports"],
   ACCOUNTANT: ["/expenses", "/settlements", "/payouts", "/tasks"],
   INVESTOR: ["/settlements", "/reports", "/expenses", "/properties"],
   MANAGER: ["/daily-report", "/tasks", "/attendance", "/kpi"],
