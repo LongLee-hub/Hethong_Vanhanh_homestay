@@ -17,6 +17,8 @@ export interface ChecklistStep {
   id: string;
   item: string;
   needPhoto: boolean;
+  /** Cho phép quay video thay ảnh cho mục này (chỉ checklist dọn phòng). */
+  allowVideo?: boolean;
   hint?: string | null;
   sample?: string | null;
 }
@@ -37,12 +39,12 @@ const newId = () => crypto.randomUUID().slice(0, 8);
 /** Mẫu có sẵn trong code, dùng khi chưa ai lưu mẫu mặc định. */
 export const builtinSteps = (type: ChecklistType = TYPE): ChecklistStep[] => {
   const a = areaOf(type);
-  return (a ? AREA_CHECKLIST[a] : CLEANING_CHECKLIST).map((c, i) => ({ id: `b${i + 1}`, item: c.item, needPhoto: !!c.needPhoto, hint: c.hint ?? null, sample: null }));
+  return (a ? AREA_CHECKLIST[a] : CLEANING_CHECKLIST).map((c, i) => ({ id: `b${i + 1}`, item: c.item, needPhoto: !!c.needPhoto, ...(c.allowVideo ? { allowVideo: true } : {}), hint: c.hint ?? null, sample: null }));
 };
 
 /** Checklist cho một việc dọn mới từ các mục của mẫu. */
 export const stepsToChecklist = (steps: ChecklistStep[]): ChecklistItem[] =>
-  steps.map((s) => ({ item: s.item, done: false, needPhoto: s.needPhoto, ...(s.hint ? { hint: s.hint } : {}), ...(s.sample ? { sample: s.sample } : {}) }));
+  steps.map((s) => ({ item: s.item, done: false, needPhoto: s.needPhoto, ...(s.allowVideo ? { allowVideo: true } : {}), ...(s.hint ? { hint: s.hint } : {}), ...(s.sample ? { sample: s.sample } : {}) }));
 
 async function row(db: DB, propertyId: string | null, type: ChecklistType) {
   const [r] = await db.select().from(checklistTemplates)
@@ -92,7 +94,7 @@ function clean(steps: ChecklistStep[]): ChecklistStep[] {
     const item = s.item.trim().replace(/\s+/g, " ").slice(0, 160);
     if (!item) throw badRequest("Nhập tên việc");
     const hint = s.hint?.trim().slice(0, 300) || null;
-    return { id: s.id || newId(), item, needPhoto: !!s.needPhoto, hint, sample: s.sample || null };
+    return { id: s.id || newId(), item, needPhoto: !!s.needPhoto, ...(s.allowVideo ? { allowVideo: true } : {}), hint, sample: s.sample || null };
   });
 }
 
@@ -168,17 +170,17 @@ const find = (steps: ChecklistStep[], stepId: string) => {
   return i;
 };
 
-export async function addStep(db: DB, user: SessionUser, propertyId: string | null, s: { item: string; needPhoto: boolean; hint?: string | null; sample?: string | null }, type: ChecklistType = TYPE) {
+export async function addStep(db: DB, user: SessionUser, propertyId: string | null, s: { item: string; needPhoto: boolean; allowVideo?: boolean; hint?: string | null; sample?: string | null }, type: ChecklistType = TYPE) {
   const steps = await editable(db, user, propertyId, type);
-  steps.push({ id: newId(), item: s.item, needPhoto: s.needPhoto, hint: s.hint ?? null, sample: s.sample ?? null });
+  steps.push({ id: newId(), item: s.item, needPhoto: s.needPhoto, allowVideo: type === TYPE && !!s.allowVideo, hint: s.hint ?? null, sample: s.sample ?? null });
   return save(db, user, propertyId, steps, type);
 }
 
 /** Sửa tên, hướng dẫn, bắt buộc ảnh; sample: chuỗi = ảnh mới, null = xoá ảnh mẫu, undefined = giữ nguyên. */
-export async function updateStep(db: DB, user: SessionUser, propertyId: string | null, stepId: string, s: { item: string; needPhoto: boolean; hint?: string | null; sample?: string | null }, type: ChecklistType = TYPE) {
+export async function updateStep(db: DB, user: SessionUser, propertyId: string | null, stepId: string, s: { item: string; needPhoto: boolean; allowVideo?: boolean; hint?: string | null; sample?: string | null }, type: ChecklistType = TYPE) {
   const steps = await editable(db, user, propertyId, type);
   const i = find(steps, stepId);
-  steps[i] = { ...steps[i], item: s.item, needPhoto: s.needPhoto, hint: s.hint ?? null, ...(s.sample !== undefined ? { sample: s.sample } : {}) };
+  steps[i] = { ...steps[i], item: s.item, needPhoto: s.needPhoto, allowVideo: type === TYPE && !!s.allowVideo, hint: s.hint ?? null, ...(s.sample !== undefined ? { sample: s.sample } : {}) };
   return save(db, user, propertyId, steps, type);
 }
 

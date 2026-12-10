@@ -32,6 +32,12 @@ function StepFields({ s, scope, type }: { s?: ChecklistStep; scope: string; type
         <input type="checkbox" name="needPhoto" value="1" defaultChecked={s ? s.needPhoto : true} />
         <span>Bắt buộc chụp ảnh mục này mới hoàn thành được {type === "CLEANING" ? "phòng" : "khu"}</span>
       </label>
+      {type === "CLEANING" && (
+        <label className="check-item full">
+          <input type="checkbox" name="allowVideo" value="1" defaultChecked={!!s?.allowVideo} />
+          <span>Cho phép quay video thay ảnh (tối đa 50MB, khoảng 10–15 giây), ví dụ thử TV, nước nóng</span>
+        </label>
+      )}
       <PhotoInput name="sample" label={s?.sample ? "Đổi ảnh mẫu" : "Ảnh mẫu (không bắt buộc): ảnh phòng làm đúng chuẩn để nhân viên làm theo"} />
       {s?.sample && (
         <label className="check-item full">
@@ -107,7 +113,7 @@ export default async function ChecklistEditor({ searchParams }: { searchParams: 
                 <div className="ck-text">
                   <b>{s.item}</b>
                   {s.hint && <span className="small muted">{s.hint}</span>}
-                  {s.needPhoto && <span><span className="pill warn">Bắt buộc ảnh</span></span>}
+                  {(s.needPhoto || s.allowVideo) && <span className="row" style={{ gap: 6 }}>{s.needPhoto && <span className="pill warn">Bắt buộc ảnh</span>}{s.allowVideo && <span className="pill">Nhận video</span>}</span>}
                 </div>
                 {s.sample && (
                   <a className="ck-sample" href={photoHref(s.sample)} target="_blank" rel="noreferrer" title="Xem ảnh mẫu">

@@ -515,6 +515,8 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .clean-thumb { flex: none; width: 48px; height: 48px; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
 .clean-thumb img { width: 48px; height: 48px; object-fit: cover; display: block; font-size: 0; }
 .clean-photo { display: grid; gap: 4px; justify-items: end; }
+.clean-media { flex: none; display: flex; gap: 6px; align-items: flex-start; }
+@media (max-width: 420px) { .clean-media { flex-direction: column; } }
 .clean-shot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 72px; min-height: 52px; padding: 6px 8px; border-radius: 10px; font-size: .78rem; font-weight: 600; cursor: pointer; }
 .clean-shot.need { border: 1.5px dashed var(--warn); background: var(--warn-soft); color: var(--warn); }
 .clean-shot.taken { border: 1px solid var(--line); background: var(--surface); color: var(--muted); }

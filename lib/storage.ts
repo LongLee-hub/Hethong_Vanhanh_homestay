@@ -3,8 +3,9 @@
 // Mỗi lần đọc ảnh từ Supabase đều tính vào egress của gói, nên trang danh sách chỉ hiện ảnh nhỏ (thumb)
 // và trình duyệt được giữ ảnh lâu dài (đường dẫn ảnh là UUID, không bao giờ đổi nội dung).
 import { HttpError } from "./auth/access";
+import { VIDEO_TYPES } from "./video";
 
-const BUCKET = process.env.SUPABASE_BUCKET ?? "loci-photos";
+export const BUCKET = process.env.SUPABASE_BUCKET ?? "loci-photos";
 const THUMB_DIR = "thumbs";
 const THUMB_PX = 320;
 
@@ -94,3 +95,49 @@ export const photoHref = (stored: string) => `/api/photo?path=${encodeURICompone
 
 /** Đường dẫn ảnh nhỏ (320px) cho <img> trong danh sách, dashboard. */
 export const photoThumbHref = (stored: string) => `/api/photo?path=${encodeURIComponent(stored)}&size=thumb`;
+
+// ---------- Video checklist ----------
+
+/**
+ * Tạo link tải video thẳng từ trình duyệt lên Supabase (link có chữ ký, dùng một lần, hết hạn sau 2 giờ).
+ * Trả đường dẫn sẽ lưu ("bucket/…") và URL để trình duyệt PUT file lên.
+ */
+export async function createVideoUpload(folder: string, type: string): Promise<{ stored: string; uploadUrl: string }> {
+  const { base, key } = env();
+  const ext = VIDEO_TYPES[type] ?? "mp4";
+  const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}`;
+  const res = await fetch(`${base}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) {
+    console.error("Tạo link tải video lỗi", res.status, await res.text().catch(() => ""));
+    throw storageError(res.status);
+  }
+  const { url } = (await res.json()) as { url: string };
+  return { stored: `${BUCKET}/${path}`, uploadUrl: `${base}/storage/v1${url}` };
+}
+
+/** File đã có trong kho chưa (trình duyệt báo tải xong nhưng máy chủ vẫn kiểm tra lại). */
+export async function storedObjectExists(stored: string): Promise<boolean> {
+  const { base, key } = env();
+  const res = await fetch(`${base}/storage/v1/object/authenticated/${stored}`, { headers: { Authorization: `Bearer ${key}`, Range: "bytes=0-0" } });
+  await res.body?.cancel().catch(() => null);
+  return res.ok;
+}
+
+/**
+ * Link xem video có chữ ký, sống 1 giờ. Video phát thẳng từ Supabase (hỗ trợ tua, Safari trên iPhone cần điều này)
+ * thay vì đi qua máy chủ app. Quyền xem đã kiểm tra trước khi gọi hàm này.
+ */
+export async function signedVideoUrl(stored: string, expiresIn = 3600): Promise<string | null> {
+  const { base, key } = env();
+  const res = await fetch(`${base}/storage/v1/object/sign/${stored}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn }),
+  });
+  if (!res.ok) return null;
+  const { signedURL } = (await res.json()) as { signedURL: string };
+  return `${base}/storage/v1${signedURL}`;
+}

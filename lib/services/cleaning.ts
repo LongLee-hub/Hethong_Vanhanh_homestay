@@ -7,6 +7,7 @@ import { alerts, attendance, bookings, checklistResults, facilityIssues, propert
 import { allowedPropertyIds, assertPropertyAccess, badRequest, can, forbidden, notFound, requirePermission, type SessionUser } from "../auth/access";
 import { getSetting, notifyLark } from "./settings";
 import { completionBlocker, loadTaskForWork, setTaskStatus, type ChecklistItem } from "./tasks";
+import { isVideo } from "../video";
 import { defaultSender, mainHousekeepers, notifyUsers, type PushSender } from "./notify";
 
 const VN = 7 * 3600_000;
@@ -274,10 +275,21 @@ export async function setChecklistPhoto(db: DB, user: SessionUser, taskId: strin
   const [cl] = await db.select().from(checklistResults).where(eq(checklistResults.taskId, taskId)).limit(1);
   const list = [...((cl?.results ?? []) as ChecklistItem[])];
   if (!list[index]) throw badRequest("Không có mục này");
+  if (isVideo(url) && !list[index].allowVideo) throw badRequest("Mục này chỉ nhận ảnh, không nhận video");
   // Có ảnh tức là đã làm mục đó: tick luôn cho nhân viên đỡ một thao tác
   list[index] = { ...list[index], photo: url, done: true };
   await writeChecklist(db, taskId, list);
   await db.update(tasks).set({ photoUrls: [...t.photoUrls, url], status: t.status === "TODO" ? "IN_PROGRESS" : t.status, startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
+}
+
+/** Kiểm tra trước khi cấp link tải video: việc còn mở, người dọn được làm việc này và mục cho phép video. */
+export async function assertCanAttachVideo(db: DB, user: SessionUser, taskId: string, index: number) {
+  const t = await loadTaskForWork(db, user, taskId);
+  if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  const [cl] = await db.select().from(checklistResults).where(eq(checklistResults.taskId, taskId)).limit(1);
+  const it = ((cl?.results ?? []) as ChecklistItem[])[index];
+  if (!it) throw badRequest("Không có mục này");
+  if (!it.allowVideo) throw badRequest("Mục này chỉ nhận ảnh, không nhận video");
 }
 
 /** Hoàn thành phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */

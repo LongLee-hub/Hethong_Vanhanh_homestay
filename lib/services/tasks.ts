@@ -23,6 +23,8 @@ export interface ChecklistItem {
   done: boolean;
   note?: string;
   needPhoto?: boolean;
+  /** Mục cho phép quay video thay ảnh (ví dụ thử Netflix). photo khi đó là đường dẫn video (.mp4/.mov…). */
+  allowVideo?: boolean;
   photo?: string | null;
   /** Hướng dẫn ngắn và ảnh mẫu, chép từ mẫu checklist lúc tạo việc (lib/services/checklists.ts). */
   hint?: string;
@@ -40,8 +42,8 @@ export const CLEANING_CHECKLIST: ChecklistItem[] = [
     hint: "Ảnh cận cảnh giường: đứng cuối giường, chụp chéo 30–45° dọc mặt giường lên đến gối, thấy rõ ga và gối." },
   { item: "Điều hòa: bật, mát rõ sau 5 phút · điều khiển có pin", done: false, needPhoto: true,
     hint: "Chụp cận remote hoặc cục lạnh đang hiện đèn báo bật và nhiệt độ cài đặt." },
-  { item: "Wifi vào được, máy chiếu/TV mở Netflix xem thử 1 phim", done: false, needPhoto: true,
-    hint: "Bật máy → mở Netflix → chọn phim bấm play, chụp màn hình đang phát. Theo mẫu cần quay video 10–15 giây, gửi qua kênh của cơ sở." },
+  { item: "Wifi vào được, máy chiếu/TV mở Netflix xem thử 1 phim", done: false, needPhoto: true, allowVideo: true,
+    hint: "Bật máy → mở Netflix → chọn phim bấm play. Bấm \"Quay video\" quay 10–15 giây màn hình đang phát (không quay được thì chụp ảnh)." },
   // B. Bếp
   { item: "Bếp từ, ấm siêu tốc, máy hút mùi: bật thử, có hoạt động", done: false, needPhoto: true,
     hint: "Ảnh toàn cảnh khu bếp: đứng đối diện, chụp ngang tầm mắt lấy đủ 3 thiết bị và mặt bếp trong một khung." },

@@ -26,6 +26,7 @@ async function fields(f: FormData) {
     item: String(f.get("item") ?? ""),
     hint: String(f.get("hint") ?? ""),
     needPhoto: f.get("needPhoto") === "1",
+    allowVideo: f.get("allowVideo") === "1",
     sample: photo ? await uploadPhoto(photo, SAMPLE_FOLDER) : f.get("removeSample") === "1" ? null : undefined,
   };
 }

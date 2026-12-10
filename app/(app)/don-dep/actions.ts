@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { badRequest } from "@/lib/auth/access";
 import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
-import { uploadPhoto } from "@/lib/storage";
+import { BUCKET, createVideoUpload, storedObjectExists, uploadPhoto } from "@/lib/storage";
+import { CLEANING_VIDEO_FOLDER, MAX_VIDEO_BYTES, MAX_VIDEO_MB, VIDEO_TYPES } from "@/lib/video";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
 import { completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
-import { assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
+import { assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
 const file = (f: FormData, name: string) => {
@@ -35,6 +36,37 @@ export async function itemPhotoAction(_: State, f: FormData): Promise<State> {
     const photo = file(f, "photo");
     if (!photo) throw badRequest("Chưa có ảnh");
     await setChecklistPhoto(getDb(), user, taskId, Number(f.get("index")), await uploadPhoto(photo, "cleaning"));
+  });
+  refresh(taskId);
+  return r;
+}
+
+/**
+ * Bước 1 quay video cho mục checklist: kiểm tra quyền rồi cấp link để điện thoại tải video thẳng lên kho lưu
+ * (không qua máy chủ app vì video lớn hơn giới hạn request của Vercel).
+ */
+export async function videoUploadUrlAction(input: { taskId: string; index: number; type: string; size: number }): Promise<{ ok: true; uploadUrl: string; stored: string } | { ok: false; error: string }> {
+  const user = await requireUser();
+  let out: { uploadUrl: string; stored: string } | null = null;
+  const r = await action(async () => {
+    if (!(input.size > 0)) throw badRequest("Chưa có video");
+    if (input.size > MAX_VIDEO_BYTES) throw badRequest(`Video quá ${MAX_VIDEO_MB}MB, quay ngắn lại khoảng 10–15 giây`);
+    const type = VIDEO_TYPES[input.type] ? input.type : "video/mp4";
+    await assertCanAttachVideo(getDb(), user, String(input.taskId), Number(input.index));
+    out = await createVideoUpload(CLEANING_VIDEO_FOLDER, type);
+  });
+  return r.ok && out ? { ok: true, ...(out as { uploadUrl: string; stored: string }) } : { ok: false, error: r.error ?? "Không tạo được link tải video" };
+}
+
+/** Bước 2: điện thoại báo đã tải xong, máy chủ kiểm tra file có thật rồi gắn video vào mục checklist (tự tick mục đó). */
+export async function itemVideoAction(input: { taskId: string; index: number; stored: string }): Promise<State> {
+  const user = await requireUser();
+  const taskId = String(input.taskId);
+  const r = await action(async () => {
+    const stored = String(input.stored);
+    if (!stored.startsWith(`${BUCKET}/${CLEANING_VIDEO_FOLDER}/`) || !/^[\w-]+\/[\w./-]+$/.test(stored) || stored.includes("..")) throw badRequest("Đường dẫn video không hợp lệ");
+    if (!(await storedObjectExists(stored))) throw badRequest("Chưa thấy video trên kho lưu, thử tải lại");
+    await setChecklistPhoto(getDb(), user, taskId, Number(input.index), stored);
   });
   refresh(taskId);
   return r;

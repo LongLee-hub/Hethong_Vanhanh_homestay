@@ -324,3 +324,23 @@ describe("Tự đóng việc dọn đã qua lượt", () => {
 function hm(d: Date | null) {
   return d ? new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
 }
+
+describe("Video cho mục Wifi / Netflix", () => {
+  it("mục Wifi nhận video thay ảnh; mục khác vẫn chỉ nhận ảnh", async () => {
+    const id = (await createTask(db, mgr, { propertyId: "LT", roomId: "L1", type: "CLEANING", title: "Dọn L101 video", assigneeId: huong.id, dueAt: due, recurrenceRule: null })).id;
+    const [cl] = await db.select().from(schema.checklistResults).where(eq(schema.checklistResults.taskId, id));
+    const items = cl.results as { item: string; allowVideo?: boolean }[];
+    const wifi = items.findIndex((c) => c.item.startsWith("Wifi vào được"));
+    expect(wifi).toBeGreaterThanOrEqual(0);
+    expect(items[wifi].allowVideo).toBe(true);
+    expect(items.filter((c) => c.allowVideo)).toHaveLength(1);
+    const { assertCanAttachVideo } = await import("../lib/services/cleaning");
+    await assertCanAttachVideo(db, huong, id, wifi);
+    await expect(assertCanAttachVideo(db, huong, id, 0)).rejects.toThrow(/chỉ nhận ảnh/);
+    await expect(setChecklistPhoto(db, huong, id, 0, "loci-photos/cleaning-videos/x.mp4")).rejects.toThrow(/chỉ nhận ảnh/);
+    await setChecklistPhoto(db, huong, id, wifi, "loci-photos/cleaning-videos/2026-12-10/v.mov");
+    const [after] = await db.select().from(schema.checklistResults).where(eq(schema.checklistResults.taskId, id));
+    const it2 = (after.results as { photo?: string; done: boolean }[])[wifi];
+    expect(it2).toMatchObject({ photo: "loci-photos/cleaning-videos/2026-12-10/v.mov", done: true });
+  });
+});

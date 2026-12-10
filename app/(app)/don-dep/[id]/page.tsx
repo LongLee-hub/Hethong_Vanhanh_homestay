@@ -5,10 +5,12 @@ import { can, HttpError } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { ItemPhotoButton } from "@/components/ItemPhotoButton";
+import { ItemVideoButton } from "@/components/ItemVideoButton";
+import { isVideo } from "@/lib/video";
 import { requireUser } from "@/lib/server";
 import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
-import { completeCleaningAction, itemPhotoAction, toggleItemAction } from "../actions";
+import { completeCleaningAction, itemPhotoAction, itemVideoAction, toggleItemAction, videoUploadUrlAction } from "../actions";
 
 export default async function CleaningChecklist({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -49,7 +51,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
 
       <p className="small muted clean-hint">
         {photoItems.length
-          ? `Tick từng việc. ${photoItems.length} việc có nút máy ảnh bắt buộc chụp ảnh; thiếu ảnh thì chưa hoàn thành được phòng. Chụp ảnh xong mục đó tự được tick.`
+          ? `Tick từng việc. ${photoItems.length} việc có nút máy ảnh bắt buộc chụp ảnh (việc có nút "Quay video" thì quay video thay ảnh cũng được); thiếu thì chưa hoàn thành được phòng. Chụp ảnh hoặc quay video xong mục đó tự được tick.`
           : "Tick từng việc. Checklist này chưa có mục bắt buộc chụp ảnh nên chưa hoàn thành được phòng; báo quản lý thêm ít nhất một mục chụp ảnh."}
       </p>
 
@@ -67,7 +69,8 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
             <span className="clean-item">
               {c.item}
               {c.hint && <span className="small muted">{c.hint}</span>}
-              {c.needPhoto && <span className="small muted">{c.photo ? "Đã có ảnh" : "Bắt buộc chụp ảnh"}</span>}
+              {c.needPhoto && <span className="small muted">{c.photo ? (isVideo(c.photo) ? "Đã có video" : "Đã có ảnh") : c.allowVideo ? "Bắt buộc chụp ảnh hoặc quay video" : "Bắt buộc chụp ảnh"}</span>}
+              {!c.needPhoto && c.photo && isVideo(c.photo) && <span className="small muted">Đã có video</span>}
               {c.sample && (
                 <a className="clean-sample" href={photoHref(c.sample)} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,12 +79,17 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
               )}
             </span>
             {c.photo && (
-              <a href={photoHref(c.photo)} target="_blank" rel="noreferrer" className="clean-thumb">
+              <a href={photoHref(c.photo)} target="_blank" rel="noreferrer" className="clean-thumb" title={isVideo(c.photo) ? "Xem video" : "Xem ảnh"}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoThumbHref(c.photo)} alt={`Ảnh: ${c.item}`} loading="lazy" />
+                <img src={photoThumbHref(c.photo)} alt={`${isVideo(c.photo) ? "Video" : "Ảnh"}: ${c.item}`} loading="lazy" />
               </a>
             )}
-            {c.needPhoto && !closed && <ItemPhotoButton action={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
+            {(c.needPhoto || c.allowVideo) && !closed && (
+              <span className="clean-media">
+                {c.needPhoto && <ItemPhotoButton action={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
+                {c.allowVideo && <ItemVideoButton prepare={videoUploadUrlAction} confirm={itemVideoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
+              </span>
+            )}
           </li>
         ))}
       </ol>
