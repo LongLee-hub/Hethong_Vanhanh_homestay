@@ -103,6 +103,7 @@ export async function assignListingRoomAction(input: { investorId: string; listi
   });
   revalidatePath("/payouts");
   revalidatePath("/settlements");
+  revalidatePath("/bookings");
   return r.ok ? { ok: true, message } : r;
 }
 

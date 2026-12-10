@@ -39,7 +39,7 @@ export default async function Targets({ searchParams }: { searchParams: Promise<
       <div className="topbar">
         <h1>Chỉ tiêu tháng</h1>
         <MonthNav month={month} path="/targets" />
-        <p className="sub">Nhập doanh thu, công suất và giá trung bình mục tiêu cho từng cơ sở. Các số này dùng để tính tiến độ KPI.</p>
+        <p className="sub">Nhập doanh thu, công suất và giá trung bình mục tiêu cho từng cơ sở. Trang Tổng quan dùng các số này để tính tiến độ KPI.</p>
       </div>
       {investors.length ? (
         // key theo tháng để đổi tháng thì form nạp lại số của tháng đó
