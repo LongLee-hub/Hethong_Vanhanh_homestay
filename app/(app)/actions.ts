@@ -35,7 +35,6 @@ export async function manualBookingAction(_: State, f: FormData): Promise<State>
       amount: money(f.get("amount")), status: "CONFIRMED", transferProofUrl: url,
     });
   });
-  revalidatePath("/bookings");
   return r;
 }
 

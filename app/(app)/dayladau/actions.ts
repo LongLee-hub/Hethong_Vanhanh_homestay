@@ -139,7 +139,6 @@ export async function syncMonthAction(month: string, accountId?: string): Promis
     const summary = await syncBookings(db, { month, accountIds: accountId ? [accountId] : undefined });
     await reconcilePayouts(db);
     await computeAlerts(db);
-    revalidatePath("/bookings");
     revalidatePath("/dayladau");
     return { ok: summary.errors.length === 0, summary, error: summary.errors[0]?.message };
   } catch (e) {
