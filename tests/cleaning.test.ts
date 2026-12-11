@@ -12,7 +12,7 @@ import { mapDayladauOrder, toInstant } from "../lib/dayladau/mapping";
 import { myNotifications, notifyUsers, saveSubscription, type PushSender } from "../lib/services/notify";
 import {
   cleaningBoard, cleaningCalendar, cleaningDailyReport, cleaningWeeklyReport, completeCleaning, computeCleaningAlerts, listIssues,
-  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed,
+  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed, roomSchedule,
 } from "../lib/services/cleaning";
 import * as D from "../lib/domain";
 
@@ -342,5 +342,22 @@ describe("Video cho mục Wifi / Netflix", () => {
     const [after] = await db.select().from(schema.checklistResults).where(eq(schema.checklistResults.taskId, id));
     const it2 = (after.results as { photo?: string; done: boolean }[])[wifi];
     expect(it2).toMatchObject({ photo: "loci-photos/cleaning-videos/2026-12-10/v.mov", done: true });
+  });
+});
+
+describe("Lịch ra vào theo giờ", () => {
+  it("phòng có 3 booking trong ngày: tách khách theo giờ, 2 lượt dọn với hạn = giờ khách kế tiếp − 30 phút", async () => {
+    const s = schema;
+    const d = D.addDays(today, 20);
+    await db.insert(s.rooms).values({ id: "P601", propertyId: "KT", name: "P601", openedOn: "2026-01-01" });
+    await db.insert(s.bookings).values([
+      { id: "s1", source: "DAYLADAU", propertyId: "KT", roomId: "P601", channel: "Airbnb", guestName: "Lan", checkIn: D.addDays(d, -1), checkOut: d, checkInAt: vn("14:00", D.addDays(d, -1)), checkOutAt: vn("10:00", d), status: "CONFIRMED" },
+      { id: "s2", source: "DAYLADAU", propertyId: "KT", roomId: "P601", channel: "Direct", guestName: "Trung", checkIn: d, checkOut: D.addDays(d, 1), checkInAt: vn("11:00", d), checkOutAt: vn("14:00", d), rentalType: "hourly_rental", status: "CONFIRMED" },
+      { id: "s3", source: "DAYLADAU", propertyId: "KT", roomId: "P601", channel: "Booking", guestName: "Park", checkIn: d, checkOut: D.addDays(d, 2), checkInAt: vn("15:00", d), checkOutAt: vn("12:00", D.addDays(d, 2)), status: "CONFIRMED" },
+    ]);
+    const { rooms } = await roomSchedule(db, quan, "KT", d, d, now);
+    const r = rooms.find((x) => x.roomId === "P601")!;
+    expect(r.stays.map((x) => [x.bookingId, x.hourly])).toEqual([["s1", false], ["s2", true], ["s3", false]]);
+    expect(r.turns.map((t) => [t.bookingId, hm(t.deadline), t.minutes, t.nextHourly])).toEqual([["s1", "10:30", 30, true], ["s2", "14:30", 30, false]]);
   });
 });

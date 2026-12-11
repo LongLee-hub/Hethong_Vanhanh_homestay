@@ -9,7 +9,7 @@ export function CleanNav({ current, p, manage }: { current: CleanNavKey; p?: str
   const items: [CleanNavKey, string, string][] = [
     ["overview", "Tổng quan", `/don-dep${q}`],
     ["rooms", "Dọn phòng", `/don-dep/phong${q}`],
-    ["calendar", "Lịch tuần", `/don-dep/lich${q}`],
+    ["calendar", "Lịch ra vào", `/don-dep/lich${q}`],
     ["issues", "Báo sự cố", `/don-dep/su-co${q}`],
     ...(manage ? [["checklist", "Checklist", `/don-dep/checklist${q}`] as [CleanNavKey, string, string]] : []),
   ];

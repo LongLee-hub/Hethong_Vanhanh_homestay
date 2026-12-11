@@ -352,6 +352,90 @@ export async function cleaningCalendar(db: DB, user: SessionUser, propertyId: st
   return ev.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.roomName.localeCompare(b.roomName, "vi"));
 }
 
+// ---------- Lịch ra vào theo giờ (từng phòng) ----------
+/** Một lượt khách ở trong phòng, giờ thật từ Dayladau (không có thì giờ chuẩn). */
+export interface ScheduleStay {
+  bookingId: string;
+  guestName: string | null;
+  channel: string;
+  start: Date;
+  end: Date;
+  /** Khách thuê theo giờ (type_rental của Dayladau). */
+  hourly: boolean;
+}
+
+/** Một lượt dọn: từ lúc khách trả phòng đến hạn xong (giờ khách kế tiếp vào − số phút đệm). */
+export interface CleanTurn {
+  roomId: string;
+  roomName: string;
+  bookingId: string;
+  outAt: Date;
+  outGuest: string | null;
+  outHourly: boolean;
+  nextAt: Date | null;
+  nextGuest: string | null;
+  nextHourly: boolean;
+  /** Hạn dọn xong = giờ khách kế tiếp vào − `urgentMinutes`; null = chưa có khách kế tiếp. */
+  deadline: Date | null;
+  /** Số phút từ lúc khách trả phòng tới hạn xong. */
+  minutes: number | null;
+  taskId: string | null;
+  state: CleanState | "upcoming" | "none";
+}
+
+export interface RoomSchedule { roomId: string; roomName: string; stays: ScheduleStay[]; turns: CleanTurn[] }
+
+/**
+ * Lịch ra vào chính xác theo giờ của mọi phòng trong cơ sở, các ngày [from, to] (giờ VN).
+ * Một phòng có thể có nhiều lượt khách (qua đêm và theo giờ) và nhiều lượt dọn trong cùng một ngày.
+ */
+export async function roomSchedule(db: DB, user: SessionUser, propertyId: string, from: string, to: string, now = new Date()) {
+  requirePermission(user, "workTask");
+  await assertWorkable(db, user, propertyId, D.todayVN(now));
+  const h = await stayHours(db);
+  const today = D.todayVN(now);
+  // Lấy rộng: khách đang ở từ trước `from`, và khách kế tiếp sau `to` (để biết hạn dọn của lượt trả phòng cuối)
+  const [bs, rs, ts, buffer] = await Promise.all([
+    db.select().from(bookings).where(and(eq(bookings.propertyId, propertyId), eq(bookings.status, "CONFIRMED"),
+      lte(bookings.checkIn, D.addDays(to, 14)), gte(bookings.checkOut, D.addDays(from, -1)))),
+    db.select({ id: rooms.id, name: rooms.name, closedOn: rooms.closedOn }).from(rooms).where(eq(rooms.propertyId, propertyId)).orderBy(asc(rooms.name)),
+    db.select().from(tasks).where(and(eq(tasks.propertyId, propertyId), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
+      gte(tasks.dueAt, at(D.addDays(from, -2), "00:00")), lt(tasks.dueAt, at(D.addDays(to, 15), "00:00")))),
+    urgentMinutes(db),
+  ]);
+  const board = new Map(((await boardFor(db, [propertyId], today, now)).get(propertyId) ?? []).map((r) => [r.taskId, r.state]));
+  const rangeStart = at(from, "00:00");
+  const rangeEnd = at(D.addDays(to, 1), "00:00");
+  const out: RoomSchedule[] = [];
+  for (const r of rs) {
+    const all: ScheduleStay[] = bs.filter((b) => b.roomId === r.id)
+      .map((b) => ({ bookingId: b.id, guestName: b.guestName, channel: b.channel, start: arrivalOf(b, h), end: departureOf(b, h), hourly: D.isHourlyRental(b.rentalType) }))
+      .filter((s) => s.end > s.start)
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+    const stays = all.filter((s) => s.end > rangeStart && s.start < rangeEnd);
+    if (r.closedOn && r.closedOn < from && !stays.length) continue; // phòng đã đóng, không còn khách
+    const turns: CleanTurn[] = [];
+    for (const s of all) {
+      if (s.end < rangeStart || s.end >= rangeEnd) continue;
+      const next = all.find((x) => x.bookingId !== s.bookingId && x.start >= s.end) ?? null;
+      const deadline = next ? new Date(next.start.getTime() - buffer * 60_000) : null;
+      const t = ts.find((x) => x.bookingId === s.bookingId) ?? null;
+      const outDay = dayVN(s.end);
+      const state: CleanTurn["state"] = !t ? (outDay > today ? "upcoming" : "none")
+        : t.status === "DONE" ? "done"
+        : board.get(t.id) ?? (outDay > today ? "upcoming" : "todo");
+      turns.push({
+        roomId: r.id, roomName: r.name, bookingId: s.bookingId, outAt: s.end, outGuest: s.guestName, outHourly: s.hourly,
+        nextAt: next?.start ?? null, nextGuest: next?.guestName ?? null, nextHourly: next?.hourly ?? false,
+        deadline, minutes: deadline ? Math.round((deadline.getTime() - s.end.getTime()) / 60_000) : null,
+        taskId: t?.id ?? null, state,
+      });
+    }
+    out.push({ roomId: r.id, roomName: r.name, stays, turns });
+  }
+  return { rooms: out, bufferMinutes: buffer };
+}
+
 // ---------- Sự cố cơ sở vật chất ----------
 export const ISSUE_CATEGORY: Record<string, string> = { KEY: "Chìa khoá / thẻ từ", SUPPLY: "Thiếu đồ dùng", BROKEN: "Thiết bị hỏng", OTHER: "Khác" };
 
