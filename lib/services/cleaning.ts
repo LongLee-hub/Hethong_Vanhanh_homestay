@@ -154,9 +154,10 @@ async function boardFor(db: DB, propertyIds: string[], date: string, now: Date):
     db.select().from(checklistResults).where(inArray(checklistResults.taskId, rows.map((t) => t.id))),
     db.select({ id: rooms.id, name: rooms.name }).from(rooms).where(inArray(rooms.propertyId, propertyIds)),
     arrivalsBetween(db, propertyIds, backlogDay, date, h),
-    bookingIds.length ? db.select({ id: bookings.id, checkOut: bookings.checkOut, checkOutAt: bookings.checkOutAt }).from(bookings).where(inArray(bookings.id, bookingIds)) : Promise.resolve([]),
+    bookingIds.length ? db.select({ id: bookings.id, checkOut: bookings.checkOut, checkOutAt: bookings.checkOutAt, status: bookings.status }).from(bookings).where(inArray(bookings.id, bookingIds)) : Promise.resolve([]),
     urgentMinutes(db),
   ]);
+  const cancelled = new Set(outs.filter((b) => b.status === "CANCELLED").map((b) => b.id));
   const roomName = new Map(rs.map((r) => [r.id, r.name]));
   const leave = new Map(outs.map((b) => [b.id, departureOf(b, h)]));
   for (const t of rows) {
@@ -165,14 +166,18 @@ async function boardFor(db: DB, propertyIds: string[], date: string, now: Date):
     // Mỗi việc dọn gắn với một lượt khách trả phòng: ngày của việc là ngày khách trả (không có đơn thì theo hạn dọn)
     const taskDay = checkoutAt ? dayVN(checkoutAt) : dayVN(t.dueAt);
     if (taskDay > date || taskDay < backlogDay) continue;
-    if (taskDay < date && done) continue; // việc hôm trước đã xong: không mang sang
+    // Đơn đã hủy: không còn lượt dọn (việc chưa xong sẽ được đóng ở lần đồng bộ sau)
+    if (!done && t.bookingId && cancelled.has(t.bookingId)) continue;
+    // Việc hôm trước nhưng dọn xong trong ngày đang xem (vd khách trả khuya, sáng nay mới dọn): vẫn hiện là đã xong hôm nay
+    const doneThisDay = done && !!t.completedAt && dayVN(t.completedAt) === date;
+    if (taskDay < date && done && !doneThisDay) continue; // việc hôm trước đã xong: không mang sang
     const autoClosed = t.status === "CANCELLED";
     if (taskDay < date && autoClosed) continue; // lượt dọn đã qua, hệ thống đã đóng: không mang sang
     // Khách kế tiếp vào CHÍNH phòng đó SAU lượt trả phòng này (không lấy khách của lượt dọn khác trong ngày)
     const from = checkoutAt ?? at(taskDay, "00:00");
     const next = t.roomId ? arrivals.find((x) => x.roomId === t.roomId && x.id !== t.bookingId && x.at >= from && x.at < dayEnd) ?? null : null;
     // Việc của hôm trước mà khách mới đã vào phòng từ hôm trước: lượt dọn đó đã qua, không còn là việc phải làm hôm nay
-    if (taskDay < date && next && next.at < dayStart) continue;
+    if (taskDay < date && !doneThisDay && next && next.at < dayStart) continue;
     const cl = (cls.find((c) => c.taskId === t.id)?.results ?? []) as ChecklistItem[];
     const st = checklistStats(cl, t.photoUrls);
     const nextIn = next?.at ?? null;

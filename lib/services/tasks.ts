@@ -192,12 +192,73 @@ export async function setTaskStatus(db: DB, user: SessionUser, taskId: string, s
  * Hạn dọn: giờ khách kế tiếp vào phòng đó trong ngày nếu sớm hơn giờ dọn chuẩn (cleaningDueHour);
  * khách trả phòng muộn hơn giờ chuẩn mà không có khách mới thì hạn là 2 giờ sau khi trả.
  */
-export async function generateCleaningTasks(db: DB, fromDate: string, toDate: string, createdBy = "SYSTEM") {
+type CleaningCfg = { hour: string; inH: string; outH: string };
+async function cleaningCfg(db: DB): Promise<CleaningCfg> {
   const [hour, inH, outH] = await Promise.all([getSetting(db, "cleaningDueHour"), getSetting(db, "checkInHour"), getSetting(db, "checkOutHour")]);
-  const at = (d: string, hm: string) => new Date(`${d}T${hm}:00+07:00`);
-  const vnDay = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+  return { hour: hour || "14:00", inH: inH || "14:00", outH: outH || "12:00" };
+}
+const atVN = (d: string, hm: string) => new Date(`${d}T${hm}:00+07:00`);
+const vnDay = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+
+/** Giờ khách trả phòng và hạn dọn: giờ khách kế tiếp vào cùng phòng trong ngày nếu sớm hơn giờ dọn chuẩn. */
+async function cleaningDueOf(db: DB, b: { id: string; roomId: string; checkOut: string; checkOutAt: Date | null }, cfg: CleaningCfg) {
+  const leaveAt = b.checkOutAt ?? atVN(b.checkOut, cfg.outH);
+  const day = vnDay(leaveAt);
+  const dayEnd = atVN(D.addDays(day, 1), "00:00");
+  const nexts = await db.select({ checkIn: bookings.checkIn, checkInAt: bookings.checkInAt }).from(bookings).where(and(
+    eq(bookings.roomId, b.roomId), eq(bookings.status, "CONFIRMED"), ne(bookings.id, b.id),
+    or(and(gte(bookings.checkInAt, leaveAt), lt(bookings.checkInAt, dayEnd)), and(isNull(bookings.checkInAt), eq(bookings.checkIn, day))),
+  ));
+  const nextIn = nexts.map((x) => x.checkInAt ?? atVN(x.checkIn, cfg.inH)).filter((t) => t >= leaveAt).sort((x, y) => x.getTime() - y.getTime())[0];
+  const standard = atVN(day, cfg.hour);
+  let dueAt = nextIn && nextIn < standard ? nextIn : standard;
+  if (dueAt < leaveAt) dueAt = nextIn ?? new Date(leaveAt.getTime() + 2 * 3600_000);
+  return { leaveAt, dueAt };
+}
+const cleaningTitle = (roomName: string | undefined, guest: string | null) => `Dọn ${roomName ?? "phòng"} sau check-out – ${guest ?? "khách"}`;
+
+/** Ghi vào việc dọn khi hệ thống đóng vì đơn đã hủy (không phải lượt dọn bị bỏ lỡ: không hiện ở bảng phòng, không tính trễ). */
+export const BOOKING_CANCELLED_NOTE = "[Tự đóng] Đơn đã hủy, không còn lượt dọn này.";
+
+/**
+ * Giữ việc dọn khớp với đơn: đơn hủy thì đóng việc còn mở; đơn đổi phòng hoặc đổi giờ trả thì chuyển việc sang phòng mới
+ * và tính lại hạn dọn. Việc đã xong không đụng tới. Phạm vi: các đơn cho trước, hoặc việc có hạn trong khoảng ngày.
+ */
+export async function reconcileCleaningTasks(db: DB, scope: { bookingIds: string[] } | { from: string; to: string }) {
+  if ("bookingIds" in scope && !scope.bookingIds.length) return 0;
+  const open = await db.select().from(tasks).where(and(
+    eq(tasks.type, "CLEANING"), inArray(tasks.status, ["TODO", "IN_PROGRESS"]),
+    "bookingIds" in scope ? inArray(tasks.bookingId, scope.bookingIds)
+      : and(gte(tasks.dueAt, atVN(scope.from, "00:00")), lt(tasks.dueAt, atVN(D.addDays(scope.to, 1), "00:00"))),
+  ));
+  const ids = [...new Set(open.map((t) => t.bookingId).filter(Boolean) as string[])];
+  if (!ids.length) return 0;
+  const bs = new Map((await db.select().from(bookings).where(inArray(bookings.id, ids))).map((b) => [b.id, b]));
+  const cfg = await cleaningCfg(db);
+  let n = 0;
+  for (const t of open) {
+    const b = t.bookingId ? bs.get(t.bookingId) : undefined;
+    if (!b) continue;
+    if (b.status === "CANCELLED") {
+      await db.update(tasks).set({ status: "CANCELLED", description: t.description ? `${t.description}\n${BOOKING_CANCELLED_NOTE}` : BOOKING_CANCELLED_NOTE }).where(eq(tasks.id, t.id));
+      n++;
+      continue;
+    }
+    const { dueAt } = await cleaningDueOf(db, b, cfg);
+    if (t.roomId === b.roomId && t.propertyId === b.propertyId && t.dueAt.getTime() === dueAt.getTime()) continue;
+    const [room] = await db.select({ name: rooms.name }).from(rooms).where(eq(rooms.id, b.roomId)).limit(1);
+    await db.update(tasks).set({ roomId: b.roomId, propertyId: b.propertyId, dueAt, title: cleaningTitle(room?.name, b.guestName) }).where(eq(tasks.id, t.id));
+    n++;
+  }
+  return n;
+}
+
+export async function generateCleaningTasks(db: DB, fromDate: string, toDate: string, createdBy = "SYSTEM") {
+  // Trước khi tạo việc mới: đóng việc của đơn đã hủy, chuyển việc của đơn đổi phòng / đổi giờ
+  await reconcileCleaningTasks(db, { from: D.addDays(fromDate, -1), to: D.addDays(toDate, 1) });
+  const cfg = await cleaningCfg(db);
   const outs = await db.select().from(bookings).where(and(eq(bookings.status, "CONFIRMED"), or(
-    and(gte(bookings.checkOutAt, at(fromDate, "00:00")), lt(bookings.checkOutAt, at(D.addDays(toDate, 1), "00:00"))),
+    and(gte(bookings.checkOutAt, atVN(fromDate, "00:00")), lt(bookings.checkOutAt, atVN(D.addDays(toDate, 1), "00:00"))),
     and(isNull(bookings.checkOutAt), gte(bookings.checkOut, fromDate), lte(bookings.checkOut, toDate)),
   )));
   if (!outs.length) return 0;
@@ -207,18 +268,7 @@ export async function generateCleaningTasks(db: DB, fromDate: string, toDate: st
   let n = 0;
   for (const b of outs) {
     if (existing.has(b.id)) continue;
-    const leaveAt = b.checkOutAt ?? at(b.checkOut, outH || "12:00");
-    const day = vnDay(leaveAt);
-    const dayEnd = at(D.addDays(day, 1), "00:00");
-    // Khách kế tiếp vào cùng phòng trong ngày, sau khi khách này trả phòng
-    const nexts = await db.select({ checkIn: bookings.checkIn, checkInAt: bookings.checkInAt }).from(bookings).where(and(
-      eq(bookings.roomId, b.roomId), eq(bookings.status, "CONFIRMED"), ne(bookings.id, b.id),
-      or(and(gte(bookings.checkInAt, leaveAt), lt(bookings.checkInAt, dayEnd)), and(isNull(bookings.checkInAt), eq(bookings.checkIn, day))),
-    ));
-    const nextIn = nexts.map((x) => x.checkInAt ?? at(x.checkIn, inH || "14:00")).filter((t) => t >= leaveAt).sort((x, y) => x.getTime() - y.getTime())[0];
-    const standard = at(day, hour || "14:00");
-    let dueAt = nextIn && nextIn < standard ? nextIn : standard;
-    if (dueAt < leaveAt) dueAt = nextIn ?? new Date(leaveAt.getTime() + 2 * 3600_000);
+    const { dueAt } = await cleaningDueOf(db, b, cfg);
     const [room] = await db.select().from(rooms).where(eq(rooms.id, b.roomId)).limit(1);
     const [hk] = await db
       .select({ id: users.id })
@@ -229,7 +279,7 @@ export async function generateCleaningTasks(db: DB, fromDate: string, toDate: st
     const [t] = await db
       .insert(tasks)
       .values({
-        propertyId: b.propertyId, roomId: b.roomId, bookingId: b.id, type: "CLEANING", title: `Dọn ${room?.name ?? "phòng"} sau check-out – ${b.guestName ?? "khách"}`,
+        propertyId: b.propertyId, roomId: b.roomId, bookingId: b.id, type: "CLEANING", title: cleaningTitle(room?.name, b.guestName),
         assignedById: createdBy, assigneeId: hk?.id ?? null, dueAt, status: "TODO",
       })
       .returning();

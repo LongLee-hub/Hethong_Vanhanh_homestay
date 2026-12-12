@@ -4,6 +4,7 @@ import * as D from "../domain";
 import type { DB } from "../db";
 import { adjustments, alerts, bookingChangeLogs, bookingNights, bookings, properties, rooms, settlements } from "../db/schema";
 import { assertPropertyAccess, badRequest, notFound, requirePermission, type SessionUser } from "../auth/access";
+import { reconcileCleaningTasks } from "./tasks";
 
 export type BookingRow = typeof bookings.$inferSelect;
 export type BookingInput = Omit<typeof bookings.$inferInsert, "id"> & { id?: string };
@@ -57,7 +58,7 @@ export interface UpsertResult {
  */
 export async function upsertBooking(db: DB, input: BookingInput, changedBy: string, reason?: string): Promise<UpsertResult> {
   if (input.checkOut <= input.checkIn && input.status === "CONFIRMED") throw badRequest("Ngày trả phòng phải sau ngày nhận phòng");
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const t = tx as unknown as DB;
     let prev: BookingRow | undefined;
     if (input.id) [prev] = await t.select().from(bookings).where(eq(bookings.id, input.id)).limit(1);
@@ -110,6 +111,9 @@ export async function upsertBooking(db: DB, input: BookingInput, changedBy: stri
     }
     return { bookingId: id, action: prev ? ("updated" as const) : ("created" as const), adjustments: created };
   });
+  // Đơn hủy / đổi phòng / đổi giờ trả: cập nhật việc dọn còn mở theo đơn
+  if (res.action !== "unchanged" || input.source === "DAYLADAU") await reconcileCleaningTasks(db, { bookingIds: [res.bookingId] });
+  return res;
 }
 
 /** Tạo/sửa đơn ngoài OTA từ giao diện. */

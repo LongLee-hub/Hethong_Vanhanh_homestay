@@ -9,6 +9,7 @@ import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
 import { CLEANING_CHECKLIST, clockIn, createTask, generateCleaningTasks } from "../lib/services/tasks";
 import { mapDayladauOrder, toInstant } from "../lib/dayladau/mapping";
+import { upsertBooking } from "../lib/services/bookings";
 import { myNotifications, notifyUsers, saveSubscription, type PushSender } from "../lib/services/notify";
 import {
   cleaningBoard, cleaningCalendar, cleaningDailyReport, cleaningWeeklyReport, completeCleaning, computeCleaningAlerts, listIssues,
@@ -359,5 +360,41 @@ describe("Lịch ra vào theo giờ", () => {
     const r = rooms.find((x) => x.roomId === "P601")!;
     expect(r.stays.map((x) => [x.bookingId, x.hourly])).toEqual([["s1", false], ["s2", true], ["s3", false]]);
     expect(r.turns.map((t) => [t.bookingId, hm(t.deadline), t.minutes, t.nextHourly])).toEqual([["s1", "10:30", 30, true], ["s2", "14:30", 30, false]]);
+  });
+});
+
+describe("Việc dọn khớp với đơn (lỗi PKB 12/12)", () => {
+  it("đơn hủy: đóng việc dọn còn mở, bảng phòng không còn hiện; đơn đổi phòng: việc chuyển sang phòng mới", async () => {
+    const s = schema;
+    const d = D.addDays(today, 30);
+    await db.insert(s.rooms).values([{ id: "P701", propertyId: "KT", name: "P701", openedOn: "2026-01-01" }, { id: "P702", propertyId: "KT", name: "P702", openedOn: "2026-01-01" }]);
+    const base = { source: "DAYLADAU" as const, propertyId: "KT", channel: "Dayladau", checkIn: D.addDays(d, -1), checkOut: d, checkInAt: vn("21:00", D.addDays(d, -1)), checkOutAt: vn("09:00", d), status: "CONFIRMED" as const, grossAmount: 300000, commissionAmount: 0, netAmount: 300000 };
+    await upsertBooking(db, { ...base, externalId: "x-cancel", roomId: "P701", guestName: "Quỳnh" }, "SYNC");
+    await upsertBooking(db, { ...base, externalId: "x-move", roomId: "P701", guestName: "Hiếu" }, "SYNC");
+    await generateCleaningTasks(db, d, d);
+    const taskOf = async (ext: string) => {
+      const [b] = await db.select().from(s.bookings).where(eq(s.bookings.externalId, ext));
+      return (await db.select().from(s.tasks).where(eq(s.tasks.bookingId, b.id)))[0];
+    };
+    expect((await taskOf("x-cancel")).status).toBe("TODO");
+    // Dayladau trả về: đơn hủy, đơn còn lại đổi sang P702
+    await upsertBooking(db, { ...base, externalId: "x-cancel", roomId: "P701", guestName: "Quỳnh", status: "CANCELLED", grossAmount: 0, netAmount: 0 }, "SYNC");
+    await upsertBooking(db, { ...base, externalId: "x-move", roomId: "P702", guestName: "Hiếu" }, "SYNC");
+    expect((await taskOf("x-cancel")).status).toBe("CANCELLED");
+    expect(await taskOf("x-move")).toMatchObject({ status: "TODO", roomId: "P702", title: "Dọn P702 sau check-out – Hiếu" });
+    const board = await cleaningBoard(db, mgr, "KT", d, vn("08:00", d));
+    expect(board.filter((r) => r.roomId === "P701" || r.roomId === "P702").map((r) => r.roomName)).toEqual(["P702"]);
+  });
+
+  it("việc của khách trả tối hôm trước, sáng nay dọn xong: vẫn hiện Đã xong trên bảng hôm nay", async () => {
+    const s = schema;
+    const d = D.addDays(today, 40);
+    await db.insert(s.rooms).values({ id: "P704", propertyId: "KT", name: "P704", openedOn: "2026-01-01" });
+    await db.insert(s.bookings).values({ id: "late", source: "DAYLADAU", propertyId: "KT", roomId: "P704", channel: "Dayladau", guestName: "Thắng", checkIn: D.addDays(d, -1), checkOut: d, checkInAt: vn("14:00", D.addDays(d, -1)), checkOutAt: vn("23:00", D.addDays(d, -1)), status: "CONFIRMED" });
+    await generateCleaningTasks(db, D.addDays(d, -1), D.addDays(d, -1));
+    const [t] = await db.select().from(s.tasks).where(eq(s.tasks.bookingId, "late"));
+    await db.update(s.tasks).set({ status: "DONE", completedAt: vn("08:30", d) }).where(eq(s.tasks.id, t.id));
+    const board = await cleaningBoard(db, mgr, "KT", d, vn("09:00", d));
+    expect(board.find((r) => r.taskId === t.id)?.state).toBe("done");
   });
 });
