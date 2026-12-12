@@ -7,7 +7,8 @@ import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { ActionForm } from "@/components/ActionForm";
 import { investorsWithoutAccount, listUsers, STAFF_ROLES } from "@/lib/services/users";
-import { deleteUserAction, resetPasswordAction, setUserActiveAction, setUserPropertiesAction, updateUserAction } from "./actions";
+import { deleteUserAction, resetPasswordAction, setUserActiveAction, setUserPositionAction, setUserPropertiesAction, updateUserAction } from "./actions";
+import { POSITIONS } from "@/lib/services/work-reports";
 import { CreateUser } from "./create-user";
 import { PropertyChecks, ROLE_INFO, type PropOpt } from "./shared";
 
@@ -69,6 +70,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
                     <span className="small muted">{scope}</span>
                     <span className="spacer" />
                     <span className="pill">{ROLE_INFO[u.role].label}</span>
+                    {u.position && u.position in POSITIONS && <span className="pill">{POSITIONS[u.position as keyof typeof POSITIONS]}</span>}
                     {u.active ? <span className="pill ok">Đang hoạt động</span> : <span className="pill bad">Đã khóa</span>}
                     <span className="chev" aria-hidden>›</span>
                   </summary>
@@ -79,6 +81,17 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
                       <label className="field"><span>Số điện thoại</span><input type="tel" name="phone" id={`phone-${u.id}`} defaultValue={u.phone ?? ""} /></label>
                       <label className="field"><span>Email</span><input type="email" name="email" id={`email-${u.id}`} defaultValue={u.email ?? ""} /></label>
                     </ActionForm>
+                    {(staff || u.role === "ADMIN") && (
+                      <ActionForm action={setUserPositionAction} submit="Lưu vị trí" okText="Đã lưu" className="row">
+                        <input type="hidden" name="userId" value={u.id} />
+                        <label className="field"><span>Vị trí ở Báo cáo công việc</span>
+                          <select name="position" id={`position-${u.id}`} defaultValue={u.position ?? ""}>
+                            <option value="">Chưa đặt</option>
+                            {Object.entries(POSITIONS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                          </select>
+                        </label>
+                      </ActionForm>
+                    )}
                     {staff && (
                       <ActionForm action={setUserPropertiesAction} submit="Lưu cơ sở được giao" okText="Đã lưu">
                         <input type="hidden" name="userId" value={u.id} />

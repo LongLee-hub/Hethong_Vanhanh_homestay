@@ -2,7 +2,7 @@
 // Ảnh nằm trong bucket private; chỉ người xem được bản ghi chứa ảnh mới xem được ảnh.
 import { arrayContains, eq, or } from "drizzle-orm";
 import type { DB } from "../db";
-import { areaChecks, attendance, bookings, expenses, facilityIssues, tasks } from "../db/schema";
+import { areaChecks, attendance, bookings, expenses, facilityIssues, maintenanceTickets, roomInspections, tasks } from "../db/schema";
 import { onShiftAt } from "./tasks";
 import { SAMPLE_FOLDER } from "./checklists";
 import { allowedPropertyIds, can, type SessionUser } from "../auth/access";
@@ -33,5 +33,13 @@ export async function canViewPhoto(db: DB, user: SessionUser, stored: string): P
   if (ac) return can(user, "workTask") && ((await allowedPropertyIds(db, user)).includes(ac.propertyId) || (await onShiftAt(db, user.id, ac.propertyId)));
   const [is] = await db.select({ propertyId: facilityIssues.propertyId, by: facilityIssues.reportedById }).from(facilityIssues).where(eq(facilityIssues.photoUrl, stored)).limit(1);
   if (is) return is.by === user.id || (can(user, "workTask") && (await allowedPropertyIds(db, user)).includes(is.propertyId));
+  // Báo cáo công việc: ảnh phiếu kiểm phòng và phiếu sửa chữa, ai xem được cơ sở đó thì xem được
+  const [ri] = await db.select({ propertyId: roomInspections.propertyId }).from(roomInspections).where(eq(roomInspections.photoUrl, stored)).limit(1);
+  if (ri) return (can(user, "workTask") || can(user, "assignTask")) && (await allowedPropertyIds(db, user)).includes(ri.propertyId);
+  const [mt] = await db.select({ propertyId: maintenanceTickets.propertyId, assigneeId: maintenanceTickets.assigneeId }).from(maintenanceTickets).where(or(
+    eq(maintenanceTickets.arrivedPhotoUrl, stored), eq(maintenanceTickets.beforePhotoUrl, stored),
+    eq(maintenanceTickets.afterPhotoUrl, stored), eq(maintenanceTickets.invoicePhotoUrl, stored),
+  )).limit(1);
+  if (mt) return mt.assigneeId === user.id || ((can(user, "workTask") || can(user, "assignTask")) && (await allowedPropertyIds(db, user)).includes(mt.propertyId));
   return false;
 }
