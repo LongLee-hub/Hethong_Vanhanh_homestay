@@ -50,7 +50,15 @@ const PERMS = {
 
 export type Permission = keyof typeof PERMS;
 
+/**
+ * Giám sát buồng phòng và CSKH dùng quyền Quản lý cơ sở nhưng không xem số tiền: chi phí, doanh thu, giá đơn
+ * (anh Long chốt 12/12/2026). Vị trí đọc lại từ DB mỗi lượt tải (refreshUser).
+ */
+const NO_MONEY_POSITIONS = ["SUPERVISOR", "CSKH"];
+const MONEY_PERMS: Permission[] = ["viewFinance", "viewBookingAmounts", "viewFee"];
+
 export function can(user: SessionUser, p: Permission): boolean {
+  if (user.role === "MANAGER" && MONEY_PERMS.includes(p) && !!user.position && NO_MONEY_POSITIONS.includes(user.position)) return false;
   return (PERMS[p] as readonly Role[]).includes(user.role);
 }
 

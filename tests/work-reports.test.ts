@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { eq } from "drizzle-orm";
 import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
-import type { SessionUser } from "../lib/auth/access";
+import { can, type SessionUser } from "../lib/auth/access";
 import { createTask } from "../lib/services/tasks";
 import { canViewPhoto } from "../lib/services/photos";
 import {
@@ -240,5 +240,23 @@ describe("bảng KPI theo vị trí", () => {
     expect(d.sections.TECH.rows.map((r) => r.id)).toContain(tech.id);
     expect(d.sections.CLEANER.columns).toHaveLength(d.sections.CLEANER.rows[0].cells.length);
     expect(sectionScore(d.sections.TECH)).toMatchObject({ total: 3, rated: 3 });
+    // Giám sát (quyền quản lý cơ sở) không thấy chi phí sửa chữa
+    const g: SessionUser = { ...mgr, position: "SUPERVISOR" };
+    const dg = await positionDashboard(db, g, today, today, at("23:30"));
+    expect(dg.sections.TECH.tiles.some((t) => t.kpi === 21)).toBe(false);
+    expect(dg.sections.TECH.columns).not.toContain("Chi phí");
+    expect(dg.sections.TECH.columns).toHaveLength(dg.sections.TECH.rows[0].cells.length);
+  });
+
+  it("giám sát và CSKH có quyền quản lý cơ sở nhưng không xem số tiền", () => {
+    for (const position of ["SUPERVISOR", "CSKH"]) {
+      const u: SessionUser = { ...mgr, position };
+      expect(can(u, "assignTask")).toBe(true);
+      expect(can(u, "approveChecklist")).toBe(true);
+      expect(can(u, "viewFinance")).toBe(false);
+      expect(can(u, "viewBookingAmounts")).toBe(false);
+    }
+    expect(can({ ...mgr, position: "MANAGER" }, "viewFinance")).toBe(true);
+    expect(can(mgr, "viewFinance")).toBe(true);
   });
 });

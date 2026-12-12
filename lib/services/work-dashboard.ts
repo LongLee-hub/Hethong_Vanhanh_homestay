@@ -236,14 +236,16 @@ export async function positionDashboard(db: DB, user: SessionUser, from: string,
   const open = tix.filter((t) => !t.completedAt);
   const old = open.filter((t) => now.getTime() - t.reportedAt.getTime() > DAY).length;
   const p19 = pct(urgent.filter(onTime).length, urgent.length);
+  // Giám sát, CSKH không xem số tiền: bỏ ô KPI 21 và cột chi phí
+  const money = can(user, "viewFinance");
   sections.TECH = {
     tiles: [
       { kpi: 19, name: "Sự cố khẩn có mặt trong 2 giờ", value: p19 === null ? "Chưa có phiếu khẩn" : `${urgent.filter(onTime).length}/${urgent.length}`, target: "100%", tone: p19 === null ? "none" : p19 === 100 ? "ok" : p19 >= 80 ? "warn" : "bad" },
       { kpi: 20, name: "Lỗi tái phát trong 30 ngày", value: `${recurred} phiếu`, target: "0", tone: reported.length ? tone(recurred === 0) : "none" },
-      { kpi: 21, name: "Chi phí sửa chữa", value: `${fmtM(cost)} / ${fmtM(budget)}`, target: `≤ ${fmtM(budget)} cho ${ids.length} cơ sở`, tone: tone(cost <= budget, cost <= budget * 1.1) },
+      ...(money ? [{ kpi: 21, name: "Chi phí sửa chữa", value: `${fmtM(cost)} / ${fmtM(budget)}`, target: `≤ ${fmtM(budget)} cho ${ids.length} cơ sở`, tone: tone(cost <= budget, cost <= budget * 1.1) }] : []),
       { name: "Phiếu đang mở", value: `${open.length}`, target: old ? `${old} phiếu quá 24 giờ` : "không phiếu nào quá 24 giờ", tone: open.length ? (old ? "bad" : "warn") : "ok" },
     ],
-    columns: ["Đã đóng", "Đang mở", "Khẩn đúng 2 giờ", "Giờ xử lý TB", "Chi phí", "Báo cáo ca"],
+    columns: ["Đã đóng", "Đang mở", "Khẩn đúng 2 giờ", "Giờ xử lý TB", ...(money ? ["Chi phí"] : []), "Báo cáo ca"],
     rows: who("TECH").map((s) => {
       const c = closed.filter((t) => t.assigneeId === s.id);
       const u = urgent.filter((t) => t.assigneeId === s.id);
@@ -254,7 +256,7 @@ export async function positionDashboard(db: DB, user: SessionUser, from: string,
           { v: String(open.filter((t) => t.assigneeId === s.id).length) },
           u.length ? { v: `${u.filter(onTime).length}/${u.length}`, tone: u.every(onTime) ? "ok" : "bad" } : { v: "–" },
           h === null ? { v: "–" } : { v: `${h} giờ`, tone: h <= 24 ? "ok" : h <= 72 ? "warn" : "bad" },
-          { v: fmtM(c.reduce((sum, t) => sum + t.cost, 0)) },
+          ...(money ? [{ v: fmtM(c.reduce((sum, t) => sum + t.cost, 0)) }] : []),
           reportCell(s.id, "TECH"),
         ],
       };
@@ -262,7 +264,7 @@ export async function positionDashboard(db: DB, user: SessionUser, from: string,
     alerts: [
       ...(open.some((t) => t.urgent && !t.arrivedAt && now.getTime() - t.reportedAt.getTime() > URGENT_ARRIVE_HOURS * HOUR) ? ["Có phiếu sửa chữa khẩn quá 2 giờ chưa có thợ đến"] : []),
       ...(open.filter((t) => !t.assigneeId).length ? [`${open.filter((t) => !t.assigneeId).length} phiếu sửa chữa chưa ai nhận`] : []),
-      ...(cost > budget ? [`Chi phí sửa chữa vượt ngân sách ${fmtM(cost - budget)}`] : []),
+      ...(money && cost > budget ? [`Chi phí sửa chữa vượt ngân sách ${fmtM(cost - budget)}`] : []),
       ...missingReports("TECH"),
     ],
   };

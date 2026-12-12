@@ -8,13 +8,13 @@ export type AccountKind = "ADMIN" | "INVESTOR" | "MANAGER" | "SUPERVISOR" | "CSK
 export interface KindInfo { role: Role; position: Position | null; label: string; desc: string }
 
 /**
- * Giám sát và CSKH giữ quyền Quản lý cơ sở như trước (duyệt dọn phòng, giao việc, Daily report, ma trận KPI bộ phận);
- * Dọn dẹp và Kỹ thuật dùng quyền Buồng phòng (không thấy số tiền).
+ * Giám sát và CSKH giữ quyền Quản lý cơ sở (duyệt dọn phòng, giao việc, Daily report, ma trận KPI bộ phận) nhưng không xem
+ * số tiền (xem can() ở access.ts). Dọn dẹp và Kỹ thuật dùng quyền Buồng phòng (không thấy số tiền).
  */
 export const KINDS: Record<AccountKind, KindInfo> = {
   MANAGER: { role: "MANAGER", position: "MANAGER", label: "Quản lý cơ sở", desc: "Giao việc, duyệt dọn phòng, xem tổng quan KPI và chi phí ở các cơ sở được giao" },
-  SUPERVISOR: { role: "MANAGER", position: "SUPERVISOR", label: "Giám sát buồng phòng", desc: "Nghiệm thu, kiểm phòng đột xuất, giao việc dọn. Quyền như Quản lý cơ sở" },
-  CSKH: { role: "MANAGER", position: "CSKH", label: "Chăm sóc khách hàng", desc: "Ghi sự cố khách, phân loại đơn hủy, báo cáo ca. Quyền như Quản lý cơ sở" },
+  SUPERVISOR: { role: "MANAGER", position: "SUPERVISOR", label: "Giám sát buồng phòng", desc: "Nghiệm thu, kiểm phòng đột xuất, giao việc dọn ở các cơ sở được giao. Không xem chi phí, doanh thu" },
+  CSKH: { role: "MANAGER", position: "CSKH", label: "Chăm sóc khách hàng", desc: "Ghi sự cố khách, phân loại đơn hủy, giao việc, báo cáo ca. Không xem chi phí, doanh thu" },
   CLEANER: { role: "HOUSEKEEPER", position: "CLEANER", label: "Nhân viên dọn dẹp", desc: "Nhận việc dọn phòng, chấm công, báo cáo cuối ca. Không thấy số tiền" },
   TECH: { role: "HOUSEKEEPER", position: "TECH", label: "Kỹ thuật và bảo trì", desc: "Nhận và đóng phiếu sửa chữa, chụp ảnh trước và sau. Không thấy số tiền" },
   ACCOUNTANT: { role: "ACCOUNTANT", position: null, label: "Kế toán", desc: "Nhập chi phí, đánh dấu đã trả, xem quyết toán và báo cáo NĐT ở các cơ sở được giao" },
