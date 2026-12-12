@@ -8,7 +8,7 @@ import { BUCKET, createPhotoUpload, createVideoUpload, isDirectPhotoPath, stored
 import { CLEANING_VIDEO_FOLDER, MAX_VIDEO_BYTES, MAX_VIDEO_MB, VIDEO_TYPES } from "@/lib/video";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
 import { assertCanAttachAreaPhoto, completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
-import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
+import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, startCleaning, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
 const file = (f: FormData, name: string) => {
@@ -108,6 +108,14 @@ export async function itemVideoAction(input: { taskId: string; index: number; st
     if (!(await storedObjectExists(stored))) throw badRequest("Chưa thấy video trên kho lưu, thử tải lại");
     await setChecklistPhoto(getDb(), user, taskId, Number(input.index), stored);
   });
+  refresh(taskId);
+  return r;
+}
+
+export async function startCleaningAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  const taskId = String(f.get("taskId"));
+  const r = await action(() => startCleaning(getDb(), user, taskId));
   refresh(taskId);
   return r;
 }

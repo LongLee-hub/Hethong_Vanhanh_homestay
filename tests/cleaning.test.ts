@@ -13,7 +13,7 @@ import { upsertBooking } from "../lib/services/bookings";
 import { myNotifications, notifyUsers, saveSubscription, type PushSender } from "../lib/services/notify";
 import {
   cleaningBoard, cleaningCalendar, cleaningDailyReport, cleaningWeeklyReport, completeCleaning, computeCleaningAlerts, listIssues,
-  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed, roomSchedule,
+  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, startCleaning, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed, roomSchedule,
 } from "../lib/services/cleaning";
 import * as D from "../lib/domain";
 
@@ -67,6 +67,21 @@ describe("Dọn phòng", () => {
     const board = await cleaningBoard(db, quan, "KT", today, now);
     expect(board.map((r) => [r.roomName, r.state])).toEqual([["P203", "urgent"], ["P102", "todo"]]);
     expect(board[0].minutesToCheckIn).toBe(25);
+  });
+
+  it("bấm Bắt đầu dọn phòng: ghi giờ bắt đầu, phòng thành Đang dọn, bấm lại không đổi giờ", async () => {
+    const tmp = (await createTask(db, mgr, { propertyId: "LT", roomId: "L1", type: "CLEANING", title: "Dọn L101", assigneeId: huong.id, dueAt: due, recurrenceRule: null })).id;
+    await startCleaning(db, huong, tmp);
+    const [a] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, tmp));
+    expect(a.status).toBe("IN_PROGRESS");
+    expect(a.startedAt).toBeTruthy();
+    expect((await cleaningBoard(db, huong, "LT", today, now)).find((r) => r.taskId === tmp)?.state).toBe("doing");
+    await startCleaning(db, huong, tmp);
+    const [b] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, tmp));
+    expect(b.startedAt?.getTime()).toBe(a.startedAt?.getTime());
+    await expect(startCleaning(db, quan, tmp)).rejects.toThrow();
+    await db.delete(schema.checklistResults).where(eq(schema.checklistResults.taskId, tmp));
+    await db.delete(schema.tasks).where(eq(schema.tasks.id, tmp));
   });
 
   it("không hoàn thành được khi thiếu ảnh bắt buộc; chụp ảnh tự tick mục đó", async () => {

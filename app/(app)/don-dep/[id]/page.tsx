@@ -10,7 +10,7 @@ import { isVideo } from "@/lib/video";
 import { requireUser } from "@/lib/server";
 import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
-import { completeCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
+import { completeCleaningAction, startCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
 
 export default async function CleaningChecklist({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -28,6 +28,11 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
   const state = room?.state ?? (task.status === "DONE" ? "done" : "todo");
   const name = room?.roomName ?? task.title;
   const photoItems = checklist.filter((c) => c.needPhoto);
+  // Phải bấm "Bắt đầu dọn phòng" trước khi tick checklist. Việc cũ đã có tick/ảnh coi như đã bắt đầu.
+  const started = task.status !== "TODO" || checklist.some((c) => c.done || c.photo);
+  const locked = closed || !started;
+  const startedAt = task.startedAt;
+  const minutes = startedAt && task.completedAt ? Math.max(0, Math.round((task.completedAt.getTime() - startedAt.getTime()) / 60_000)) : null;
 
   return (
     <>
@@ -49,20 +54,33 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
         </div>
       )}
 
+      {!closed && !started && (
+        <div className="clean-start">
+          <p className="small muted">Bấm khi bắt đầu vào phòng. App ghi lại giờ bắt đầu, sau đó checklist mới tick và chụp ảnh được.</p>
+          <ActionForm action={startCleaningAction} submit={`Bắt đầu dọn phòng ${name}`} className="row">
+            <input type="hidden" name="taskId" value={task.id} />
+          </ActionForm>
+        </div>
+      )}
+
+      {started && startedAt && task.status !== "DONE" && (
+        <p className="clean-timer small"><b>Đang dọn</b> từ {hmVN(startedAt)}. Làm xong checklist thì bấm "Kết thúc dọn phòng" ở cuối trang.</p>
+      )}
+
       <p className="small muted clean-hint">
         {photoItems.length
           ? `Tick từng việc. ${photoItems.length} việc có nút máy ảnh bắt buộc chụp ảnh (việc có nút "Quay video" thì quay video thay ảnh cũng được); thiếu thì chưa hoàn thành được phòng. Chụp ảnh hoặc quay video xong mục đó tự được tick.`
           : "Tick từng việc. Checklist này chưa có mục bắt buộc chụp ảnh nên chưa hoàn thành được phòng; báo quản lý thêm ít nhất một mục chụp ảnh."}
       </p>
 
-      <ol className="clean-check">
+      <ol className="clean-check" data-locked={!closed && !started ? "true" : undefined}>
         {checklist.map((c, i) => (
           <li key={i} data-done={c.done} data-need={c.needPhoto && !c.photo ? "photo" : undefined}>
             <form action={toggleItemAction}>
               <input type="hidden" name="taskId" value={task.id} />
               <input type="hidden" name="index" value={i} />
               <input type="hidden" name="done" value={c.done ? "0" : "1"} />
-              <button className="clean-tick" aria-pressed={c.done} disabled={closed} aria-label={`${c.done ? "Bỏ tick" : "Tick"}: ${c.item}`}>
+              <button className="clean-tick" aria-pressed={c.done} disabled={locked} aria-label={`${c.done ? "Bỏ tick" : "Tick"}: ${c.item}`}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
               </button>
             </form>
@@ -84,7 +102,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
                 <img src={photoThumbHref(c.photo)} alt={`${isVideo(c.photo) ? "Video" : "Ảnh"}: ${c.item}`} loading="lazy" />
               </a>
             )}
-            {(c.needPhoto || c.allowVideo) && !closed && (
+            {(c.needPhoto || c.allowVideo) && !locked && (
               <span className="clean-media">
                 {c.needPhoto && <ItemPhotoButton prepare={photoUploadUrlAction} confirm={itemPhotoDoneAction} fallback={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
                 {c.allowVideo && <ItemVideoButton prepare={videoUploadUrlAction} confirm={itemVideoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
@@ -98,17 +116,22 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
         Báo thiếu chìa khoá, thiếu đồ hoặc đồ hỏng trong phòng
       </Link>
 
-      <div className="clean-finish">
-        {task.status === "DONE" ? (
-          <p className="pos"><b>Đã hoàn thành</b>{task.completedAt ? ` lúc ${hmVN(task.completedAt)} ${D.formatDateVN(dayVN(task.completedAt))}` : ""}.</p>
-        ) : blocker ? (
-          <button className="btn primary" disabled>{blocker}</button>
-        ) : (
-          <ActionForm action={completeCleaningAction} submit={`Hoàn thành phòng ${name}`} okText="Đã gửi lên Daily report" className="row">
-            <input type="hidden" name="taskId" value={task.id} />
-          </ActionForm>
-        )}
-      </div>
+      {(started || closed) && (
+        <div className="clean-finish">
+          {task.status === "DONE" ? (
+            <p className="pos">
+              <b>Đã kết thúc dọn phòng</b>{task.completedAt ? ` lúc ${hmVN(task.completedAt)} ${D.formatDateVN(dayVN(task.completedAt))}` : ""}
+              {startedAt ? `, bắt đầu ${hmVN(startedAt)}` : ""}{minutes !== null ? `, dọn trong ${minutes} phút` : ""}.
+            </p>
+          ) : closed ? null : blocker ? (
+            <button className="btn primary" disabled>{blocker}</button>
+          ) : (
+            <ActionForm action={completeCleaningAction} submit={`Kết thúc dọn phòng ${name}`} okText="Đã gửi lên Daily report" className="row" confirmText={`Kết thúc dọn phòng ${name}? Sau khi kết thúc không sửa checklist được nữa.`}>
+              <input type="hidden" name="taskId" value={task.id} />
+            </ActionForm>
+          )}
+        </div>
+      )}
     </>
   );
 }

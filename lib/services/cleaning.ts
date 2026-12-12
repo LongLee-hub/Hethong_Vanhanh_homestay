@@ -186,7 +186,7 @@ async function boardFor(db: DB, propertyIds: string[], date: string, now: Date):
       : autoClosed ? "missed"
       : mins !== null && mins < -NOTIFY_LATE_LIMIT_MIN ? "missed"
       : mins !== null && mins <= urgent ? "urgent"
-      : st.ticks || (st.photoNeed && st.photos) ? "doing" : "todo";
+      : t.status === "IN_PROGRESS" || st.ticks || (st.photoNeed && st.photos) ? "doing" : "todo";
     const room: BoardRoom = {
       taskId: t.id, roomId: t.roomId, roomName: (t.roomId && roomName.get(t.roomId)) || t.title, title: t.title, state,
       checkoutOn: taskDay, dueAt: t.dueAt, checkoutAt, nextCheckInAt: nextIn, nextGuest: next?.guestName ?? null, minutesToCheckIn: mins, ...st,
@@ -305,7 +305,15 @@ export async function assertCanAttachVideo(db: DB, user: SessionUser, taskId: st
   if (!it.allowVideo) throw badRequest("Mục này chỉ nhận ảnh, không nhận video");
 }
 
-/** Hoàn thành phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */
+/** Bắt đầu dọn phòng: ghi giờ bắt đầu (bấm lại không đổi giờ đã ghi) và chuyển việc sang "Đang dọn". */
+export async function startCleaning(db: DB, user: SessionUser, taskId: string) {
+  const t = await loadTaskForWork(db, user, taskId);
+  if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
+  if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  await db.update(tasks).set({ status: "IN_PROGRESS", startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
+}
+
+/** Kết thúc (hoàn thành) phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */
 export async function completeCleaning(db: DB, user: SessionUser, taskId: string) {
   await setTaskStatus(db, user, taskId, "DONE");
 }
