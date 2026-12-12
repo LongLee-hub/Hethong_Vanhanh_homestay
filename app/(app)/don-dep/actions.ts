@@ -70,8 +70,9 @@ export async function itemPhotoDoneAction(t: PhotoTarget & { stored: string }): 
   const user = await requireUser();
   const stored = String(t.stored);
   const r = await action(async () => {
+    // Không hỏi lại kho xem ảnh có chưa: điện thoại chỉ gọi bước này sau khi kho đã trả 200 cho link có chữ ký,
+    // và đường dẫn phải đúng dạng link máy chủ cấp. Bỏ vòng hỏi này để bước "Đang lưu…" không phụ thuộc mạng tới kho.
     if (!isDirectPhotoPath(stored, photoFolder(t))) throw badRequest("Đường dẫn ảnh không hợp lệ");
-    if (!(await storedObjectExists(stored))) throw badRequest("Chưa thấy ảnh trên kho lưu, chụp lại");
     if (t.taskId) await setChecklistPhoto(getDb(), user, String(t.taskId), Number(t.index), stored);
     else await setAreaPhoto(getDb(), user, String(t.propertyId), String(t.area), Number(t.index), stored);
   });

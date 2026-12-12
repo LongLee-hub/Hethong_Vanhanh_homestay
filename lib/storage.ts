@@ -73,6 +73,7 @@ async function signUpload(path: string): Promise<string> {
   const res = await fetch(`${base}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
     console.error("Tạo link tải lên lỗi", res.status, await res.text().catch(() => ""));
@@ -146,8 +147,12 @@ export async function createVideoUpload(folder: string, type: string): Promise<{
 /** File đã có trong kho chưa (trình duyệt báo tải xong nhưng máy chủ vẫn kiểm tra lại). */
 export async function storedObjectExists(stored: string): Promise<boolean> {
   const { base, key } = env();
-  const res = await fetch(`${base}/storage/v1/object/authenticated/${stored}`, { headers: { Authorization: `Bearer ${key}`, Range: "bytes=0-0" } });
-  await res.body?.cancel().catch(() => null);
+  // Có hạn giờ: không để request tới kho treo làm kẹt nút trên điện thoại
+  const res = await fetch(`${base}/storage/v1/object/authenticated/${stored}`, {
+    headers: { Authorization: `Bearer ${key}`, Range: "bytes=0-0" },
+    signal: AbortSignal.timeout(8_000),
+  });
+  await res.arrayBuffer().catch(() => null);
   return res.ok;
 }
 

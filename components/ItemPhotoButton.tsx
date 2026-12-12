@@ -132,13 +132,18 @@ export function ItemPhotoButton({ prepare, confirm, fallback, taskId, extra, ind
         setBusy("Đang gửi 0%");
         await Promise.all([
           put(p.uploadUrl, full, (n) => setBusy(`Đang gửi ${n}%`)),
-          thumb ? put(p.thumbUploadUrl, thumb).catch(() => null) : null, // thiếu ảnh nhỏ thì trang xem tự tạo lại
+          // Ảnh nhỏ chờ tối đa 5 giây; thiếu thì trang xem tự tạo lại
+          thumb ? within(put(p.thumbUploadUrl, thumb).catch(() => null), 5_000, null) : null,
         ]);
       } catch {
         throw new UploadFailed();
       }
       setBusy("Đang lưu…");
-      const c = await confirm({ ...target, stored: p.stored });
+      const c = await within(
+        confirm({ ...target, stored: p.stored }).catch(() => ({ ok: false, error: "Mất mạng khi lưu ảnh, chụp lại" })),
+        30_000,
+        { ok: false, error: "Lưu ảnh quá lâu (mạng yếu). Tải lại trang rồi chụp lại." },
+      );
       if (!c?.ok) throw new Error(c?.error ?? "Không lưu được ảnh");
     } catch (err) {
       if (!(err instanceof UploadFailed)) {
