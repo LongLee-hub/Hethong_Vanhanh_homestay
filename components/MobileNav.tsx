@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { navOn } from "./NavLinks";
 
 // Thanh tab dưới trên điện thoại: tối đa 4 mục chính có biểu tượng + "Thêm" mở bảng trượt
 // chứa các mục còn lại, tài khoản, cài app và đăng xuất.
@@ -23,6 +24,8 @@ const ICON: Record<string, string> = {
   "/reviews": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
   "/payroll": "M3 6h18v12H3zM3 10h18M7 15h3M15 14.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0",
   "/users": "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-1a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  "/bao-cao-cong-viec": "M8 4h8v3H8zM6 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1M8 12h8M8 16h5",
+  "/bao-cao-cong-viec/tong-quan": "M4 20V10M10 20V4M16 20v-7M22 20H2",
   more: "M4 6h16M4 12h16M4 18h16",
 };
 
@@ -39,7 +42,7 @@ type InstallPrompt = Event & { prompt: () => Promise<void> };
 export function MobileNav({ items, primary, user }: { items: [string, string][]; primary: string[]; user: { name: string; role: string } }) {
   const path = usePathname();
   const sheet = useRef<HTMLDialogElement>(null);
-  const isOn = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const isOn = (href: string) => navOn(path, href, items.map(([h]) => h));
 
   const main = items.filter(([href]) => primary.includes(href)).slice(0, 4);
   const shown = main.length ? main : items.slice(0, 4);

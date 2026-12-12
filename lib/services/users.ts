@@ -10,6 +10,7 @@ import {
 } from "../db/schema";
 import { badRequest, notFound, requirePermission, type Role, type SessionUser } from "../auth/access";
 import { hashPassword, normalizePhone } from "../auth/session";
+import { isKind, kindOf, KINDS, STAFF_KINDS, type AccountKind } from "../auth/kinds";
 
 export const ROLES: Role[] = ["ADMIN", "INVESTOR", "MANAGER", "ACCOUNTANT", "HOUSEKEEPER"];
 /** Vai trò được giao theo cơ sở (bảng user_property_access). */
@@ -23,7 +24,9 @@ export interface UserInput {
 }
 
 export interface CreateUserInput extends UserInput {
-  role: Role;
+  /** Vai trò gộp (quyền + vị trí). Có thì bỏ qua role. */
+  kind?: AccountKind;
+  role?: Role;
   password: string;
   propertyIds?: string[];
   /** NĐT: id chủ đầu tư có sẵn chưa có tài khoản; bỏ trống thì tạo chủ đầu tư mới cùng tên. */
@@ -83,17 +86,20 @@ async function checkProperties(db: DB, ids: string[]) {
 
 export async function createUser(db: DB, user: SessionUser, input: CreateUserInput) {
   requirePermission(user, "admin");
-  if (!ROLES.includes(input.role)) throw badRequest("Chọn vị trí");
+  if (input.kind !== undefined && !isKind(input.kind)) throw badRequest("Chọn vai trò");
+  const role = input.kind ? KINDS[input.kind].role : input.role;
+  const position = input.kind ? KINDS[input.kind].position : null;
+  if (!role || !ROLES.includes(role)) throw badRequest("Chọn vai trò");
   const contact = await cleanContact(db, input);
   checkPassword(input.password);
-  const staff = STAFF_ROLES.includes(input.role);
+  const staff = STAFF_ROLES.includes(role);
   const propertyIds = staff ? await checkProperties(db, input.propertyIds ?? []) : [];
   const passwordHash = await hashPassword(input.password);
 
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(users).values({ ...contact, role: input.role, passwordHash }).returning({ id: users.id, name: users.name, role: users.role });
+    const [row] = await tx.insert(users).values({ ...contact, role, position, passwordHash }).returning({ id: users.id, name: users.name, role: users.role });
     if (staff) await tx.insert(userPropertyAccess).values(propertyIds.map((propertyId) => ({ userId: row.id, propertyId })));
-    if (input.role === "INVESTOR") {
+    if (role === "INVESTOR") {
       if (input.investorId) {
         // Chỉ gắn khi chủ đầu tư chưa có tài khoản, tránh cướp quyền xem số của NĐT khác
         const linked = await tx.update(investors).set({ userId: row.id }).where(and(eq(investors.id, input.investorId), isNull(investors.userId))).returning({ id: investors.id });
@@ -134,6 +140,22 @@ export async function resetPassword(db: DB, user: SessionUser, userId: string, p
 }
 
 /** Khóa tài khoản: refreshUser đọc lại DB mỗi lượt tải nên phiên đang mở bị đăng xuất ngay. */
+/**
+ * Đổi vai trò giữa các vai trò nhân viên (quản lý, giám sát, CSKH, dọn dẹp, kỹ thuật, kế toán): đặt cả quyền và vị trí.
+ * Không đổi tài khoản Admin, NĐT, cũng không tự đổi vai trò của mình. Cơ sở được giao giữ nguyên.
+ */
+export async function setUserKind(db: DB, user: SessionUser, userId: string, kind: string) {
+  requirePermission(user, "admin");
+  if (!isKind(kind) || !STAFF_KINDS.includes(kind)) throw badRequest("Chọn vai trò nhân viên");
+  if (userId === user.id) throw badRequest("Không tự đổi vai trò của mình");
+  const [u] = await db.select({ role: users.role, position: users.position }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!u) throw notFound("Không tìm thấy tài khoản");
+  if (!STAFF_ROLES.includes(u.role)) throw badRequest("Chỉ đổi được vai trò của nhân viên");
+  const { role, position } = KINDS[kind];
+  await db.update(users).set({ role, position }).where(eq(users.id, userId));
+  return { from: kindOf(u.role, u.position), to: kind };
+}
+
 export async function setUserActive(db: DB, user: SessionUser, userId: string, active: boolean) {
   requirePermission(user, "admin");
   if (!active && userId === user.id) throw badRequest("Không thể tự khóa tài khoản của mình");

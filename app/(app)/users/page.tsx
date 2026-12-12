@@ -2,17 +2,15 @@ import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { investors, properties } from "@/lib/db/schema";
-import { can, type Role } from "@/lib/auth/access";
+import { can } from "@/lib/auth/access";
+import { isKind, KIND_ORDER, KINDS, kindOf, roleMismatch, STAFF_KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { ActionForm } from "@/components/ActionForm";
 import { investorsWithoutAccount, listUsers, STAFF_ROLES } from "@/lib/services/users";
-import { deleteUserAction, resetPasswordAction, setUserActiveAction, setUserPositionAction, setUserPropertiesAction, updateUserAction } from "./actions";
-import { POSITIONS } from "@/lib/services/work-reports";
+import { deleteUserAction, resetPasswordAction, setUserActiveAction, setUserKindAction, setUserPropertiesAction, updateUserAction } from "./actions";
 import { CreateUser } from "./create-user";
-import { PropertyChecks, ROLE_INFO, type PropOpt } from "./shared";
-
-const FILTERS: Role[] = ["ADMIN", "INVESTOR", "MANAGER", "ACCOUNTANT", "HOUSEKEEPER"];
+import { PropertyChecks, type PropOpt } from "./shared";
 
 export default async function Users({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
@@ -27,34 +25,36 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
   ]);
   const props: PropOpt[] = propRows;
   const propName = Object.fromEntries(props.map((p) => [p.id, p.name]));
-  const role = FILTERS.includes(sp.role as Role) ? (sp.role as Role) : null;
-  const list = role ? all.filter((u) => u.role === role) : all;
-  const count = (r: Role) => all.filter((u) => u.role === r && u.active).length;
+  const withKind = all.map((u) => ({ ...u, kind: kindOf(u.role, u.position) }));
+  const kind: AccountKind | null = isKind(sp.kind) ? sp.kind : null;
+  const list = kind ? withKind.filter((u) => u.kind === kind) : withKind;
+  const count = (k: AccountKind) => withKind.filter((u) => u.kind === k && u.active).length;
+  const staffCounts = STAFF_KINDS.filter((k) => count(k)).map((k) => `${count(k)} ${KINDS[k].label.toLowerCase()}`).join(" · ");
 
   return (
     <>
       <div className="topbar">
         <h1>Tài khoản</h1>
-        <p className="sub">Tạo tài khoản đăng nhập cho từng vị trí và giao cơ sở cho nhân viên.</p>
+        <p className="sub">Mỗi tài khoản có một vai trò: vai trò quyết định quyền xem và màn hình ở Báo cáo công việc.</p>
         <div className="chips" style={{ width: "100%" }}>
-          <Link className="chip" aria-pressed={!role} href="/users">Tất cả ({all.length})</Link>
-          {FILTERS.map((r) => <Link key={r} className="chip" aria-pressed={r === role} href={`/users?role=${r}`}>{ROLE_INFO[r].label}</Link>)}
+          <Link className="chip" aria-pressed={!kind} href="/users">Tất cả ({all.length})</Link>
+          {KIND_ORDER.map((k) => <Link key={k} className="chip" aria-pressed={k === kind} href={`/users?kind=${k}`}>{KINDS[k].label} ({withKind.filter((u) => u.kind === k).length})</Link>)}
         </div>
       </div>
 
       <div className="cards">
         <div className="stat"><span className="lbl">Đang hoạt động</span><span className="v">{all.filter((u) => u.active).length}</span><span className="s">{all.filter((u) => !u.active).length} tài khoản đã khóa</span></div>
-        <div className="stat"><span className="lbl">Nhân viên</span><span className="v">{STAFF_ROLES.reduce((s, r) => s + count(r), 0)}</span><span className="s">{count("MANAGER")} quản lý · {count("ACCOUNTANT")} kế toán · {count("HOUSEKEEPER")} buồng phòng</span></div>
+        <div className="stat"><span className="lbl">Nhân viên</span><span className="v">{STAFF_KINDS.reduce((s, k) => s + count(k), 0)}</span><span className="s">{staffCounts || "Chưa có nhân viên"}</span></div>
         <div className="stat"><span className="lbl">Nhà đầu tư</span><span className="v">{count("INVESTOR")}</span><span className="s">{freeInvestors.length ? `${freeInvestors.length} chủ đầu tư chưa có tài khoản` : "Mọi chủ đầu tư đã có tài khoản"}</span></div>
       </div>
 
       <details className="panel fold" open={!all.some((u) => u.role !== "ADMIN")}>
-        <summary><h2>Tạo tài khoản</h2><span className="small muted">Quản lý, kế toán, buồng phòng, nhà đầu tư hoặc admin</span></summary>
+        <summary><h2>Tạo tài khoản</h2><span className="small muted">Quản lý, giám sát, CSKH, dọn dẹp, kỹ thuật, kế toán, nhà đầu tư hoặc admin</span></summary>
         <CreateUser props={props} freeInvestors={freeInvestors} />
       </details>
 
       <section className="panel">
-        <header><h2>{role ? ROLE_INFO[role].label : "Tất cả tài khoản"} ({list.length})</h2></header>
+        <header><h2>{kind ? KINDS[kind].label : "Tất cả tài khoản"} ({list.length})</h2></header>
         <ul className="room-list">
           {list.map((u) => {
             const staff = STAFF_ROLES.includes(u.role);
@@ -69,8 +69,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
                     <span className="small muted">{[u.phone, u.email].filter(Boolean).join(" · ")}</span>
                     <span className="small muted">{scope}</span>
                     <span className="spacer" />
-                    <span className="pill">{ROLE_INFO[u.role].label}</span>
-                    {u.position && u.position in POSITIONS && <span className="pill">{POSITIONS[u.position as keyof typeof POSITIONS]}</span>}
+                    <span className="pill">{KINDS[u.kind].label}</span>
+                    {roleMismatch(u.role, u.position) && <span className="pill warn" title="Quyền đăng nhập chưa khớp vai trò. Bấm Lưu vai trò để cập nhật.">Cần lưu lại vai trò</span>}
                     {u.active ? <span className="pill ok">Đang hoạt động</span> : <span className="pill bad">Đã khóa</span>}
                     <span className="chev" aria-hidden>›</span>
                   </summary>
@@ -81,15 +81,15 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
                       <label className="field"><span>Số điện thoại</span><input type="tel" name="phone" id={`phone-${u.id}`} defaultValue={u.phone ?? ""} /></label>
                       <label className="field"><span>Email</span><input type="email" name="email" id={`email-${u.id}`} defaultValue={u.email ?? ""} /></label>
                     </ActionForm>
-                    {(staff || u.role === "ADMIN") && (
-                      <ActionForm action={setUserPositionAction} submit="Lưu vị trí" okText="Đã lưu" className="row">
+                    {staff && u.id !== user.id && (
+                      <ActionForm action={setUserKindAction} submit="Lưu vai trò" okText="Đã đổi vai trò" className="row">
                         <input type="hidden" name="userId" value={u.id} />
-                        <label className="field"><span>Vị trí ở Báo cáo công việc</span>
-                          <select name="position" id={`position-${u.id}`} defaultValue={u.position ?? ""}>
-                            <option value="">Chưa đặt</option>
-                            {Object.entries(POSITIONS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                        <label className="field"><span>Vai trò</span>
+                          <select name="kind" id={`kind-${u.id}`} defaultValue={u.kind}>
+                            {STAFF_KINDS.map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}
                           </select>
                         </label>
+                        <span className="small muted">{KINDS[u.kind].desc}. Đổi vai trò có hiệu lực ngay ở lần mở trang tiếp theo.</span>
                       </ActionForm>
                     )}
                     {staff && (
@@ -125,7 +125,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<Re
               </li>
             );
           })}
-          {!list.length && <li className="room-row muted small">Chưa có tài khoản nào ở vị trí này.</li>}
+          {!list.length && <li className="room-row muted small">Chưa có tài khoản nào ở vai trò này.</li>}
         </ul>
       </section>
     </>

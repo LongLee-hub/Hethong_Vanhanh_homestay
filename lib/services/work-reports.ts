@@ -1,5 +1,5 @@
 // Báo cáo công việc: dọn dẹp, giám sát buồng phòng, CSKH, kỹ thuật cập nhật việc hằng ngày; quản lý xem tổng quan.
-// Vị trí (users.position) tách khỏi vai trò: vai trò quyết định quyền xem, vị trí quyết định màn hình làm việc.
+// Vị trí đi cùng vai trò đăng nhập (lib/auth/kinds.ts): vai trò quyết định quyền xem, vị trí quyết định màn hình làm việc.
 // Mọi truy vấn theo cơ sở đều lọc qua allowedPropertyIds. Admin làm được mọi vị trí (để thử và làm thay).
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import type { DB } from "../db";
@@ -10,15 +10,10 @@ import {
 import { allowedPropertyIds, badRequest, can, forbidden, notFound, type SessionUser } from "../auth/access";
 import * as D from "../domain";
 import { REPAIR_COST_RE } from "./kpi-matrix";
+import { POSITION_LABEL, workPosition, type Position } from "../auth/kinds";
 
-export type Position = "CLEANER" | "SUPERVISOR" | "CSKH" | "TECH" | "MANAGER";
-export const POSITIONS: Record<Position, string> = {
-  CLEANER: "Nhân viên dọn dẹp",
-  SUPERVISOR: "Giám sát buồng phòng",
-  CSKH: "Chăm sóc khách hàng",
-  TECH: "Kỹ thuật và bảo trì",
-  MANAGER: "Quản lý",
-};
+export type { Position } from "../auth/kinds";
+export const POSITIONS = POSITION_LABEL;
 export const isPosition = (v: unknown): v is Position => typeof v === "string" && v in POSITIONS;
 
 /** Ngân sách sửa chữa mỗi cơ sở mỗi tháng (anh Long chốt 12/12/2026: khoảng 1 triệu/cơ sở). */
@@ -88,14 +83,14 @@ export const RECUR_DAYS = 30;
 // ---------- Vị trí và quyền ----------
 
 export async function positionOf(db: DB, userId: string): Promise<Position | null> {
-  const [u] = await db.select({ position: users.position }).from(users).where(eq(users.id, userId)).limit(1);
-  return isPosition(u?.position) ? u.position : null;
+  const [u] = await db.select({ role: users.role, position: users.position }).from(users).where(eq(users.id, userId)).limit(1);
+  return u ? workPosition(u.role, u.position) : null;
 }
 
 /** Admin làm được mọi vị trí; còn lại phải đúng vị trí được đặt ở trang Tài khoản. */
 async function assertPosition(db: DB, user: SessionUser, ...allowed: Position[]) {
   if (user.role === "ADMIN") return;
-  const p = (await positionOf(db, user.id)) ?? (user.role === "MANAGER" ? "MANAGER" : null);
+  const p = await positionOf(db, user.id);
   if (!p || !allowed.includes(p)) throw forbidden("Vị trí công việc của bạn không làm được việc này");
 }
 
@@ -179,7 +174,7 @@ export interface ShiftReportInput {
 /** Nộp (hoặc nộp lại) báo cáo cuối ca của hôm nay. Ca tối CSKH qua nửa đêm vẫn nộp vào ngày bắt đầu ca nếu trước 8h sáng. */
 export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftReportInput, now = new Date()) {
   const position = user.role === "ADMIN" ? ((await positionOf(db, user.id)) ?? "MANAGER") : await positionOf(db, user.id);
-  if (!position) throw forbidden("Tài khoản chưa được đặt vị trí công việc, nhờ Admin đặt ở trang Tài khoản");
+  if (!position) throw forbidden("Tài khoản chưa được đặt vị trí công việc, nhờ Admin chọn vai trò ở trang Tài khoản");
   if (input.propertyId) await assertProperty(db, user, input.propertyId);
   const hourVN = new Date(now.getTime() + 7 * HOUR).getUTCHours();
   const date = position === "CSKH" && hourVN < CSKH_DAY_START_H ? D.addDays(D.todayVN(now), -1) : D.todayVN(now);
