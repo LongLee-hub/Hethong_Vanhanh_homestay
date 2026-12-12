@@ -9,6 +9,8 @@ export interface SessionUser {
   id: string;
   name: string;
   role: Role;
+  /** Vị trí công việc (users.position), đọc lại mỗi lần mở trang. Không có trong phiên cũ. */
+  position?: string | null;
 }
 
 export class HttpError extends Error {

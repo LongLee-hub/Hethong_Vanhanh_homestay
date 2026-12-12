@@ -14,6 +14,9 @@ import {
   scoreInspection, setUserPosition, shiftSummary, submitShiftReport, tagCancellation, workOverview, mondayOf, isCskhDayShift,
 } from "../lib/services/work-reports";
 import * as D from "../lib/domain";
+import { kindOf, roleMismatch, workPosition } from "../lib/auth/kinds";
+import { createUser, setUserKind } from "../lib/services/users";
+import { positionDashboard, sectionScore } from "../lib/services/work-dashboard";
 
 let db: DB;
 const admin: SessionUser = { id: "a", name: "Admin", role: "ADMIN" };
@@ -64,9 +67,9 @@ describe("vị trí", () => {
     await setUserPosition(db, admin, outsider.id, "SUPERVISOR");
   });
 
-  it("chưa đặt vị trí thì không nộp được báo cáo cuối ca", async () => {
-    const nobody: SessionUser = { id: "a2", name: "Mới", role: "HOUSEKEEPER" };
-    await db.insert(schema.users).values({ id: nobody.id, name: nobody.name, role: "HOUSEKEEPER", passwordHash: "x" });
+  it("kế toán chưa có vị trí thì không nộp được báo cáo cuối ca", async () => {
+    const nobody: SessionUser = { id: "a2", name: "Mới", role: "ACCOUNTANT" };
+    await db.insert(schema.users).values({ id: nobody.id, name: nobody.name, role: "ACCOUNTANT", passwordHash: "x" });
     await expect(submitShiftReport(db, nobody, {})).rejects.toThrow(/chưa được đặt vị trí/);
   });
 
@@ -181,5 +184,61 @@ describe("tổng quan", () => {
     const duyen = ov.people.find((p) => p.id === sup.id)!;
     expect(duyen).toMatchObject({ reports: 1, due: 1 });
     expect(ov.tiles.openTickets).toBe(2);
+  });
+});
+
+describe("vai trò gộp vị trí", () => {
+  it("tài khoản cũ chưa có vị trí: buồng phòng là dọn dẹp, quản lý là quản lý cơ sở", () => {
+    expect(kindOf("HOUSEKEEPER", null)).toBe("CLEANER");
+    expect(workPosition("HOUSEKEEPER", null)).toBe("CLEANER");
+    expect(kindOf("MANAGER", null)).toBe("MANAGER");
+    expect(workPosition("MANAGER", null)).toBe("MANAGER");
+    expect(kindOf("MANAGER", "SUPERVISOR")).toBe("SUPERVISOR");
+    expect(workPosition("INVESTOR", "TECH")).toBeNull();
+    expect(roleMismatch("HOUSEKEEPER", "SUPERVISOR")).toBe(true); // giám sát dùng quyền quản lý cơ sở
+    expect(roleMismatch("MANAGER", "CSKH")).toBe(false);
+  });
+
+  it("tạo tài khoản theo vai trò đặt luôn quyền và vị trí", async () => {
+    const base = { password: "12345678", propertyIds: ["KT"] };
+    const g = await createUser(db, admin, { ...base, name: "Giám sát mới", phone: "0911000001", kind: "SUPERVISOR" });
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, g.id));
+    expect(row).toMatchObject({ role: "MANAGER", position: "SUPERVISOR" });
+    await expect(createUser(db, admin, { ...base, name: "Sai", phone: "0911000002", kind: "BOSS" as never })).rejects.toThrow(/Chọn vai trò/);
+  });
+
+  it("đổi vai trò: chỉ admin, chỉ giữa các vai trò nhân viên, không tự đổi mình", async () => {
+    const [x] = await db.insert(schema.users).values({ id: "kx", name: "Đổi vai trò", role: "HOUSEKEEPER", passwordHash: "x" }).returning();
+    await expect(setUserKind(db, mgr, x.id, "CSKH")).rejects.toThrow();
+    await expect(setUserKind(db, admin, admin.id, "CSKH")).rejects.toThrow(/của mình/);
+    await expect(setUserKind(db, admin, x.id, "ADMIN")).rejects.toThrow(/nhân viên/);
+    const [inv] = await db.insert(schema.users).values({ id: "kinv", name: "NĐT B", role: "INVESTOR", passwordHash: "x" }).returning();
+    await expect(setUserKind(db, admin, inv.id, "CSKH")).rejects.toThrow(/của nhân viên/);
+    expect(await setUserKind(db, admin, x.id, "CSKH")).toEqual({ from: "CLEANER", to: "CSKH" });
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, x.id));
+    expect(row).toMatchObject({ role: "MANAGER", position: "CSKH" });
+    await setUserKind(db, admin, x.id, "TECH");
+    const [row2] = await db.select().from(schema.users).where(eq(schema.users.id, x.id));
+    expect(row2).toMatchObject({ role: "HOUSEKEEPER", position: "TECH" });
+  });
+});
+
+describe("bảng KPI theo vị trí", () => {
+  it("mỗi vị trí có ô KPI và bảng từng người trong cơ sở người xem được giao", async () => {
+    await expect(positionDashboard(db, cleaner, today, today)).rejects.toThrow();
+    const d = await positionDashboard(db, mgr, today, today, at("23:30"));
+    const tile = (p: keyof typeof d.sections, n: number) => d.sections[p].tiles.find((t) => t.kpi === n)!;
+    expect(tile("CLEANER", 11)).toMatchObject({ value: "0%", tone: "bad" });
+    expect(tile("CSKH", 14).value).toBe("100%");
+    expect(tile("CSKH", 16).value).toBe("0 đơn");
+    expect(tile("TECH", 19).value).toBe("1/1");
+    expect(tile("TECH", 20).value).toBe("1 phiếu");
+    expect(tile("TECH", 21).value).toBe("350k / 1 tr");
+    // Người ngoài cơ sở (chỉ giao Lạc Trung) không hiện với quản lý Khương Trung
+    expect(d.sections.SUPERVISOR.rows.map((r) => r.name)).toContain("Duyên");
+    expect(d.sections.SUPERVISOR.rows.map((r) => r.id)).not.toContain(outsider.id);
+    expect(d.sections.TECH.rows.map((r) => r.id)).toContain(tech.id);
+    expect(d.sections.CLEANER.columns).toHaveLength(d.sections.CLEANER.rows[0].cells.length);
+    expect(sectionScore(d.sections.TECH)).toMatchObject({ total: 3, rated: 3 });
   });
 });

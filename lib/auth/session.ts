@@ -57,7 +57,7 @@ export async function refreshUser(db: DB, s: SessionUser | null): Promise<Sessio
   if (!s) return null;
   const [u] = await db.select().from(users).where(eq(users.id, s.id)).limit(1);
   if (!u || !u.active) return null;
-  return { id: u.id, name: u.name, role: u.role };
+  return { id: u.id, name: u.name, role: u.role, position: u.position };
 }
 
 /** Số điện thoại lưu dạng chỉ chữ số (giữ dấu + đầu), để đăng nhập "0912 345 678" hay "0912.345.678" đều khớp. */

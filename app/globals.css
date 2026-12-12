@@ -813,3 +813,17 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
   .sched-turn-main { flex-basis: calc(100% - 100px); }
   .sched-turn-end { width: 100%; grid-auto-flow: column; justify-content: space-between; align-items: center; }
 }
+
+/* Bảng KPI theo vị trí (Báo cáo công việc > Tổng quan) */
+.kpi-tile { border-top: 4px solid var(--line); }
+.kpi-tile[data-tone="ok"] { border-top-color: var(--accent); }
+.kpi-tile[data-tone="warn"] { border-top-color: var(--warn); }
+.kpi-tile[data-tone="bad"] { border-top-color: var(--neg); }
+.kpi-tile .lbl { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.kpi-tile .no { font-size: .74rem; font-weight: 700; color: var(--muted); }
+.pos-card { color: inherit; text-decoration: none; }
+.pos-card:hover { border-color: var(--accent); }
+.pos-card ul { margin: 6px 0 0; padding-left: 18px; font-size: .84rem; color: var(--muted); }
+.tbl-wrap td.t-ok { color: var(--accent); font-weight: 600; }
+.tbl-wrap td.t-warn { color: var(--warn); font-weight: 600; }
+.tbl-wrap td.t-bad { color: var(--neg); font-weight: 600; }

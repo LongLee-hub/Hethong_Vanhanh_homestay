@@ -365,7 +365,7 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
           <p className="small muted">{position ? POSITIONS[position] : "Chưa đặt vị trí"} · {D.formatDateVN(today)}</p>
         </div>
         <span className="spacer" />
-        {manager && <Link className="btn primary" href="/bao-cao-cong-viec/tong-quan">Tổng quan hiệu quả</Link>}
+        {manager && <Link className="btn primary" href="/bao-cao-cong-viec/tong-quan">KPI theo vị trí</Link>}
       </div>
 
       {user.role === "ADMIN" && (
@@ -375,7 +375,7 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
       )}
 
       {!position ? (
-        <div className="empty">Tài khoản của bạn chưa được đặt vị trí công việc. Nhờ Admin đặt ở trang Tài khoản (dọn dẹp, giám sát, CSKH hoặc kỹ thuật).</div>
+        <div className="empty">Tài khoản của bạn chưa được đặt vị trí công việc. Nhờ Admin chọn vai trò cho bạn ở trang Tài khoản (dọn dẹp, giám sát, CSKH hoặc kỹ thuật).</div>
       ) : !props.length ? (
         <div className="empty">Bạn chưa được giao cơ sở nào. Nhờ Admin giao cơ sở ở trang Tài khoản.</div>
       ) : (

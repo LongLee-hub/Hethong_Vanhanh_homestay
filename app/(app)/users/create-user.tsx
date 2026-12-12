@@ -1,26 +1,24 @@
 "use client";
-// Tạo tài khoản: chọn vị trí trước, form hiện thêm phần gắn cơ sở (nhân viên) hoặc chủ đầu tư (NĐT).
+// Tạo tài khoản: chọn vai trò (quyền đăng nhập và vị trí công việc cùng lúc), form hiện thêm phần gắn cơ sở (nhân viên) hoặc chủ đầu tư (NĐT).
 import { useState } from "react";
-import type { Role } from "@/lib/auth/access";
+import { KIND_ORDER, KINDS, STAFF_KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { ActionForm } from "@/components/ActionForm";
 import { createUserAction } from "./actions";
-import { ROLE_INFO, PropertyChecks, type PropOpt } from "./shared";
-
-const ORDER: Role[] = ["MANAGER", "ACCOUNTANT", "HOUSEKEEPER", "INVESTOR", "ADMIN"];
+import { PropertyChecks, type PropOpt } from "./shared";
 
 export function CreateUser({ props, freeInvestors }: { props: PropOpt[]; freeInvestors: { id: string; name: string }[] }) {
-  const [role, setRole] = useState<Role>("MANAGER");
-  const staff = role === "MANAGER" || role === "ACCOUNTANT" || role === "HOUSEKEEPER";
+  const [kind, setKind] = useState<AccountKind>("CLEANER");
+  const staff = STAFF_KINDS.includes(kind);
   return (
     <ActionForm action={createUserAction} submit="Tạo tài khoản" okText="Đã tạo tài khoản">
       <fieldset className="field full" style={{ border: 0, padding: 0, margin: 0 }}>
-        <span>Vị trí</span>
-        <ul className="listing-list role-list" role="radiogroup" aria-label="Vị trí">
-          {ORDER.map((r) => (
-            <li key={r}>
-              <label className="listing" aria-checked={role === r}>
-                <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} />
-                <span className="listing-name"><b>{ROLE_INFO[r].label}</b><span className="small muted">{ROLE_INFO[r].desc}</span></span>
+        <span>Vai trò</span>
+        <ul className="listing-list role-list" role="radiogroup" aria-label="Vai trò">
+          {KIND_ORDER.map((k) => (
+            <li key={k}>
+              <label className="listing" aria-checked={kind === k}>
+                <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} />
+                <span className="listing-name"><b>{KINDS[k].label}</b><span className="small muted">{KINDS[k].desc}</span></span>
               </label>
             </li>
           ))}
@@ -39,7 +37,7 @@ export function CreateUser({ props, freeInvestors }: { props: PropOpt[]; freeInv
           {props.length ? <PropertyChecks props={props} idPrefix="new" /> : <p className="hint" style={{ margin: 0 }}>Chưa có cơ sở nào. Tạo cơ sở ở trang Cơ sở &amp; phòng trước.</p>}
         </div>
       )}
-      {role === "INVESTOR" && (
+      {kind === "INVESTOR" && (
         <label className="field full"><span>Chủ đầu tư</span>
           <select name="investorId" id="u-investorId" defaultValue="">
             <option value="">Tạo chủ đầu tư mới theo họ tên</option>
@@ -48,7 +46,7 @@ export function CreateUser({ props, freeInvestors }: { props: PropOpt[]; freeInv
           <span className="hint">NĐT chỉ xem số liệu các cơ sở thuộc chủ đầu tư này.</span>
         </label>
       )}
-      {role === "ADMIN" && <div className="banner full">Admin xem và sửa được toàn bộ hệ thống, kể cả tạo tài khoản khác.</div>}
+      {kind === "ADMIN" && <div className="banner full">Admin xem và sửa được toàn bộ hệ thống, kể cả tạo tài khoản khác.</div>}
     </ActionForm>
   );
 }
