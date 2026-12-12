@@ -2,7 +2,6 @@
 // Nút quay video cho một mục checklist (ví dụ thử Netflix trên TV): mở thẳng chế độ quay video của camera sau,
 // tải video thẳng lên kho lưu kèm % tiến độ, xong thì gắn vào mục và tự tick. Không nén video ở trình duyệt.
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { MAX_VIDEO_BYTES, MAX_VIDEO_MB } from "@/lib/video";
 
 type Prepare = (i: { taskId: string; index: number; type: string; size: number }) => Promise<{ ok: true; uploadUrl: string; stored: string } | { ok: false; error: string }>;
@@ -34,7 +33,6 @@ export function ItemVideoButton({ prepare, confirm, taskId, index, item, taken }
   item: string;
   taken: boolean;
 }) {
-  const router = useRouter();
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = pct !== null;
@@ -60,7 +58,6 @@ export function ItemVideoButton({ prepare, confirm, taskId, index, item, taken }
       }
       const c = await confirm({ taskId, index, stored: p.stored });
       if (!c?.ok) throw new Error(c?.error ?? "Không lưu được video");
-      router.refresh();
     } catch (err) {
       setError((err as Error).message);
     } finally {

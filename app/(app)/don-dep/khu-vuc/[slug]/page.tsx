@@ -11,7 +11,7 @@ import { photoHref, photoThumbHref } from "@/lib/storage";
 import { areaBySlug } from "@/lib/services/areas";
 import { areaCheck, AREA_STATE_LABEL } from "@/lib/services/area-checks";
 import { hmVN } from "@/lib/services/cleaning";
-import { areaPhotoAction, completeAreaAction, toggleAreaItemAction } from "../../actions";
+import { areaPhotoAction, completeAreaAction, itemPhotoDoneAction, photoUploadUrlAction, toggleAreaItemAction } from "../../actions";
 
 const PILL = { done: "ok", doing: "fc", todo: "" } as const;
 
@@ -80,7 +80,7 @@ export default async function AreaChecklist({ params, searchParams }: { params: 
                 <img src={photoThumbHref(it.photo)} alt={`Ảnh: ${it.item}`} loading="lazy" />
               </a>
             )}
-            {it.needPhoto && !closed && <ItemPhotoButton action={areaPhotoAction} extra={hidden} index={i} item={it.item} taken={!!it.photo} />}
+            {it.needPhoto && !closed && <ItemPhotoButton prepare={photoUploadUrlAction} confirm={itemPhotoDoneAction} fallback={areaPhotoAction} extra={hidden} index={i} item={it.item} taken={!!it.photo} />}
           </li>
         ))}
       </ol>

@@ -282,6 +282,14 @@ export async function setChecklistPhoto(db: DB, user: SessionUser, taskId: strin
   await db.update(tasks).set({ photoUrls: [...t.photoUrls, url], status: t.status === "TODO" ? "IN_PROGRESS" : t.status, startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
 }
 
+/** Kiểm tra trước khi cấp link tải ảnh thẳng lên kho: việc còn mở, người dọn được làm việc này, mục có tồn tại. */
+export async function assertCanAttachPhoto(db: DB, user: SessionUser, taskId: string, index: number) {
+  const t = await loadTaskForWork(db, user, taskId);
+  if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  const [cl] = await db.select().from(checklistResults).where(eq(checklistResults.taskId, taskId)).limit(1);
+  if (!((cl?.results ?? []) as ChecklistItem[])[index]) throw badRequest("Không có mục này");
+}
+
 /** Kiểm tra trước khi cấp link tải video: việc còn mở, người dọn được làm việc này và mục cho phép video. */
 export async function assertCanAttachVideo(db: DB, user: SessionUser, taskId: string, index: number) {
   const t = await loadTaskForWork(db, user, taskId);

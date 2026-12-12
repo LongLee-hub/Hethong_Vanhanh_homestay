@@ -67,6 +67,41 @@ export async function uploadPhoto(file: File, folder: string): Promise<string> {
   return `${BUCKET}/${path}`;
 }
 
+/** Xin link tải lên có chữ ký cho một đường dẫn trong bucket (dùng một lần, hết hạn sau 2 giờ). */
+async function signUpload(path: string): Promise<string> {
+  const { base, key } = env();
+  const res = await fetch(`${base}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) {
+    console.error("Tạo link tải lên lỗi", res.status, await res.text().catch(() => ""));
+    throw storageError(res.status);
+  }
+  const { url } = (await res.json()) as { url: string };
+  return `${base}/storage/v1${url}`;
+}
+
+/** Thư mục ảnh checklist được phép tải thẳng từ trình duyệt. */
+export const DIRECT_PHOTO_FOLDERS = ["cleaning", "area-checks"] as const;
+export type DirectPhotoFolder = (typeof DIRECT_PHOTO_FOLDERS)[number];
+
+/**
+ * Ảnh checklist tải thẳng từ điện thoại lên Supabase, không đi vòng qua máy chủ app (nhanh gấp đôi, không tốn
+ * thời gian thu nhỏ bằng sharp trên Vercel). Trình duyệt tự nén ảnh 1280px và ảnh nhỏ 320px rồi PUT cả hai song song.
+ */
+export async function createPhotoUpload(folder: DirectPhotoFolder): Promise<{ stored: string; uploadUrl: string; thumbUploadUrl: string }> {
+  const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.jpg`;
+  const [uploadUrl, thumbUploadUrl] = await Promise.all([signUpload(path), signUpload(`${THUMB_DIR}/${path}`)]);
+  return { stored: `${BUCKET}/${path}`, uploadUrl, thumbUploadUrl };
+}
+
+/** Đường dẫn ảnh do trình duyệt báo về có đúng dạng link đã cấp không (chống gắn ảnh của chỗ khác). */
+export function isDirectPhotoPath(stored: string, folder: DirectPhotoFolder): boolean {
+  const re = new RegExp(`^${BUCKET.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/${folder}/\\d{4}-\\d{2}-\\d{2}/[0-9a-f-]{36}\\.jpg$`);
+  return re.test(stored);
+}
+
 /** Đọc ảnh đã lưu (dạng "bucket/đường-dẫn") từ bucket private bằng khóa máy chủ. Quyền xem kiểm tra ở lib/services/photos.ts. */
 export async function fetchPhoto(stored: string): Promise<Response> {
   const { base, key } = env();
@@ -103,19 +138,9 @@ export const photoThumbHref = (stored: string) => `/api/photo?path=${encodeURICo
  * Trả đường dẫn sẽ lưu ("bucket/…") và URL để trình duyệt PUT file lên.
  */
 export async function createVideoUpload(folder: string, type: string): Promise<{ stored: string; uploadUrl: string }> {
-  const { base, key } = env();
   const ext = VIDEO_TYPES[type] ?? "mp4";
   const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext}`;
-  const res = await fetch(`${base}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}` },
-  });
-  if (!res.ok) {
-    console.error("Tạo link tải video lỗi", res.status, await res.text().catch(() => ""));
-    throw storageError(res.status);
-  }
-  const { url } = (await res.json()) as { url: string };
-  return { stored: `${BUCKET}/${path}`, uploadUrl: `${base}/storage/v1${url}` };
+  return { stored: `${BUCKET}/${path}`, uploadUrl: await signUpload(path) };
 }
 
 /** File đã có trong kho chưa (trình duyệt báo tải xong nhưng máy chủ vẫn kiểm tra lại). */

@@ -520,7 +520,8 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .clean-shot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 72px; min-height: 52px; padding: 6px 8px; border-radius: 10px; font-size: .78rem; font-weight: 600; cursor: pointer; }
 .clean-shot.need { border: 1.5px dashed var(--warn); background: var(--warn-soft); color: var(--warn); }
 .clean-shot.taken { border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
-.clean-shot[aria-busy="true"] { opacity: .6; }
+.clean-shot[aria-busy="true"] { opacity: .75; }
+.clean-shot-preview { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
 .clean-shot:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 .clean-issue-link { width: 100%; justify-content: center; margin-top: 16px; white-space: normal; text-align: center; border-color: var(--line); font-weight: 500; }
 .clean-finish { position: sticky; bottom: 0; padding: 12px 0 16px; background: linear-gradient(transparent, var(--bg) 24%); margin-top: 8px; }

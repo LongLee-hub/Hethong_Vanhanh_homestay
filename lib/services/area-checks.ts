@@ -102,6 +102,12 @@ export async function toggleAreaItem(db: DB, user: SessionUser, propertyId: stri
   await db.update(areaChecks).set({ results: list, updatedAt: new Date() }).where(eq(areaChecks.id, row.id));
 }
 
+/** Kiểm tra trước khi cấp link tải ảnh thẳng lên kho: được làm ở cơ sở này, khu chưa hoàn thành, mục có tồn tại. */
+export async function assertCanAttachAreaPhoto(db: DB, user: SessionUser, propertyId: string, area: string, index: number) {
+  const row = await openRow(db, user, propertyId, area);
+  at(row.results as ChecklistItem[], index);
+}
+
 /** Gắn ảnh cho một mục (chụp lại thì thay ảnh); có ảnh thì tick luôn. */
 export async function setAreaPhoto(db: DB, user: SessionUser, propertyId: string, area: string, index: number, url: string) {
   const row = await openRow(db, user, propertyId, area);

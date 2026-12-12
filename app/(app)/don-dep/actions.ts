@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { badRequest } from "@/lib/auth/access";
 import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
-import { BUCKET, createVideoUpload, storedObjectExists, uploadPhoto } from "@/lib/storage";
+import { BUCKET, createPhotoUpload, createVideoUpload, isDirectPhotoPath, storedObjectExists, uploadPhoto, type DirectPhotoFolder } from "@/lib/storage";
 import { CLEANING_VIDEO_FOLDER, MAX_VIDEO_BYTES, MAX_VIDEO_MB, VIDEO_TYPES } from "@/lib/video";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
-import { completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
-import { assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
+import { assertCanAttachAreaPhoto, completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
+import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
 const file = (f: FormData, name: string) => {
@@ -38,6 +38,45 @@ export async function itemPhotoAction(_: State, f: FormData): Promise<State> {
     await setChecklistPhoto(getDb(), user, taskId, Number(f.get("index")), await uploadPhoto(photo, "cleaning"));
   });
   refresh(taskId);
+  return r;
+}
+
+// ---------- Ảnh checklist tải thẳng lên kho (nhanh) ----------
+// Điện thoại nén ảnh, xin link có chữ ký, PUT ảnh gốc + ảnh nhỏ thẳng lên Supabase, rồi báo máy chủ gắn vào mục.
+// itemPhotoAction / areaPhotoAction ở trên vẫn giữ làm đường dự phòng khi mạng chặn tải thẳng.
+
+/** Mục checklist cần gắn ảnh: việc dọn phòng (taskId) hoặc khu vực chung (propertyId + area). */
+export type PhotoTarget = { index: number; taskId?: string; propertyId?: string; area?: string };
+export type PhotoUpload = { ok: true; stored: string; uploadUrl: string; thumbUploadUrl: string } | { ok: false; error: string };
+
+const photoFolder = (t: PhotoTarget): DirectPhotoFolder => (t.taskId ? "cleaning" : "area-checks");
+
+export async function photoUploadUrlAction(t: PhotoTarget): Promise<PhotoUpload> {
+  const user = await requireUser();
+  let out: Extract<PhotoUpload, { ok: true }> | null = null;
+  const r = await action(async () => {
+    const index = Number(t.index);
+    // Kiểm tra quyền và xin link song song để bớt một vòng chờ
+    const [, up] = await Promise.all([
+      t.taskId ? assertCanAttachPhoto(getDb(), user, String(t.taskId), index) : assertCanAttachAreaPhoto(getDb(), user, String(t.propertyId), String(t.area), index),
+      createPhotoUpload(photoFolder(t)),
+    ]);
+    out = { ok: true, ...up };
+  });
+  return r.ok && out ? out : { ok: false, error: r.error ?? "Không tạo được link tải ảnh" };
+}
+
+export async function itemPhotoDoneAction(t: PhotoTarget & { stored: string }): Promise<State> {
+  const user = await requireUser();
+  const stored = String(t.stored);
+  const r = await action(async () => {
+    if (!isDirectPhotoPath(stored, photoFolder(t))) throw badRequest("Đường dẫn ảnh không hợp lệ");
+    if (!(await storedObjectExists(stored))) throw badRequest("Chưa thấy ảnh trên kho lưu, chụp lại");
+    if (t.taskId) await setChecklistPhoto(getDb(), user, String(t.taskId), Number(t.index), stored);
+    else await setAreaPhoto(getDb(), user, String(t.propertyId), String(t.area), Number(t.index), stored);
+  });
+  if (t.taskId) refresh(String(t.taskId));
+  else revalidatePath("/don-dep", "layout");
   return r;
 }
 

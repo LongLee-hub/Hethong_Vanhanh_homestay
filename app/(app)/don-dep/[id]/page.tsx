@@ -10,7 +10,7 @@ import { isVideo } from "@/lib/video";
 import { requireUser } from "@/lib/server";
 import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
-import { completeCleaningAction, itemPhotoAction, itemVideoAction, toggleItemAction, videoUploadUrlAction } from "../actions";
+import { completeCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
 
 export default async function CleaningChecklist({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -86,7 +86,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
             )}
             {(c.needPhoto || c.allowVideo) && !closed && (
               <span className="clean-media">
-                {c.needPhoto && <ItemPhotoButton action={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
+                {c.needPhoto && <ItemPhotoButton prepare={photoUploadUrlAction} confirm={itemPhotoDoneAction} fallback={itemPhotoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
                 {c.allowVideo && <ItemVideoButton prepare={videoUploadUrlAction} confirm={itemVideoAction} taskId={task.id} index={i} item={c.item} taken={!!c.photo} />}
               </span>
             )}
