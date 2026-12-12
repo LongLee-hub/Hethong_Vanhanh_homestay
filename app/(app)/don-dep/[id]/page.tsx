@@ -6,11 +6,13 @@ import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { ItemPhotoButton } from "@/components/ItemPhotoButton";
 import { ItemVideoButton } from "@/components/ItemVideoButton";
+import { ChecklistShoot, type ShootSlot } from "@/components/ChecklistShoot";
+import { shotPlan } from "@/lib/checklist-shoot";
 import { isVideo } from "@/lib/video";
 import { requireUser } from "@/lib/server";
 import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
-import { completeCleaningAction, startCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
+import { completeCleaningAction, startCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemPhotosDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
 
 export default async function CleaningChecklist({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -28,6 +30,16 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
   const state = room?.state ?? (task.status === "DONE" ? "done" : "todo");
   const name = room?.roomName ?? task.title;
   const photoItems = checklist.filter((c) => c.needPhoto);
+  // Khung "Chụp liền": mọi mục bắt buộc ảnh theo thứ tự, kèm ảnh mẫu. Ảnh cũ là video thì không hiện ảnh nhỏ.
+  const shootSlots: ShootSlot[] = shotPlan(checklist).map((s) => {
+    const c = checklist[s.index];
+    return {
+      ...s,
+      sampleThumb: c.sample ? photoThumbHref(c.sample) : null,
+      sampleFull: c.sample ? photoHref(c.sample) : null,
+      photoThumb: c.photo && !isVideo(c.photo) ? photoThumbHref(c.photo) : null,
+    };
+  });
   // Phải bấm "Bắt đầu dọn phòng" trước khi tick checklist. Việc cũ đã có tick/ảnh coi như đã bắt đầu.
   const started = task.status !== "TODO" || checklist.some((c) => c.done || c.photo);
   const locked = closed || !started;
@@ -69,9 +81,13 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
 
       <p className="small muted clean-hint">
         {photoItems.length
-          ? `Tick từng việc. ${photoItems.length} việc có nút máy ảnh bắt buộc chụp ảnh (việc có nút "Quay video" thì quay video thay ảnh cũng được); thiếu thì chưa hoàn thành được phòng. Chụp ảnh hoặc quay video xong mục đó tự được tick.`
+          ? `${photoItems.length} việc bắt buộc chụp ảnh: bấm "Chụp liền" để chụp lần lượt trong một khung camera, hoặc chụp từng mục bằng nút máy ảnh (việc có nút "Quay video" thì quay video thay ảnh cũng được). Thiếu ảnh thì chưa hoàn thành được phòng. Mục có ảnh tự được tick, các việc còn lại tick tay.`
           : "Tick từng việc. Checklist này chưa có mục bắt buộc chụp ảnh nên chưa hoàn thành được phòng; báo quản lý thêm ít nhất một mục chụp ảnh."}
       </p>
+
+      {!locked && shootSlots.length > 0 && (
+        <ChecklistShoot taskId={task.id} slots={shootSlots} prepare={photoUploadUrlAction} saveAll={itemPhotosDoneAction} fallback={itemPhotoAction} />
+      )}
 
       <ol className="clean-check" data-locked={!closed && !started ? "true" : undefined}>
         {checklist.map((c, i) => (

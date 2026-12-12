@@ -5,10 +5,11 @@ import { badRequest } from "@/lib/auth/access";
 import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
 import { BUCKET, createPhotoUpload, createVideoUpload, isDirectPhotoPath, storedObjectExists, uploadPhoto, type DirectPhotoFolder } from "@/lib/storage";
+import { shotFileLabel } from "@/lib/checklist-shoot";
 import { CLEANING_VIDEO_FOLDER, MAX_VIDEO_BYTES, MAX_VIDEO_MB, VIDEO_TYPES } from "@/lib/video";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
 import { assertCanAttachAreaPhoto, completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
-import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, startCleaning, toggleChecklistItem } from "@/lib/services/cleaning";
+import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, setChecklistPhotos, startCleaning, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
 const file = (f: FormData, name: string) => {
@@ -57,8 +58,15 @@ export async function photoUploadUrlAction(t: PhotoTarget): Promise<PhotoUpload>
   const r = await action(async () => {
     const index = Number(t.index);
     // Kiểm tra quyền và xin link song song để bớt một vòng chờ
+    if (t.taskId) {
+      // Ảnh dọn phòng: kiểm tra quyền trước để lấy tên mục, đặt tên tệp theo mục ("…-m03-long-bon-cau.jpg")
+      const it = await assertCanAttachPhoto(getDb(), user, String(t.taskId), index);
+      out = { ok: true, ...(await createPhotoUpload("cleaning", shotFileLabel(it.order, it.item))) };
+      return;
+    }
+    // Khu vực chung: kiểm tra quyền và xin link song song để bớt một vòng chờ
     const [, up] = await Promise.all([
-      t.taskId ? assertCanAttachPhoto(getDb(), user, String(t.taskId), index) : assertCanAttachAreaPhoto(getDb(), user, String(t.propertyId), String(t.area), index),
+      assertCanAttachAreaPhoto(getDb(), user, String(t.propertyId), String(t.area), index),
       createPhotoUpload(photoFolder(t)),
     ]);
     out = { ok: true, ...up };
@@ -78,6 +86,23 @@ export async function itemPhotoDoneAction(t: PhotoTarget & { stored: string }): 
   });
   if (t.taskId) refresh(String(t.taskId));
   else revalidatePath("/don-dep", "layout");
+  return r;
+}
+
+/**
+ * Luồng "Chụp liền": điện thoại đã tải thẳng từng ảnh lên kho trong lúc chụp, nhân viên xem lại rồi bấm Lưu.
+ * Gắn cả lượt vào checklist trong một lần ghi (gửi từng ảnh song song sẽ ghi đè lẫn nhau).
+ */
+export async function itemPhotosDoneAction(input: { taskId: string; photos: { index: number; stored: string }[] }): Promise<State> {
+  const user = await requireUser();
+  const taskId = String(input.taskId);
+  const r = await action(async () => {
+    const photos = (Array.isArray(input.photos) ? input.photos : []).slice(0, 60).map((p) => ({ index: Number(p.index), url: String(p.stored) }));
+    if (!photos.length) throw badRequest("Chưa có ảnh");
+    if (photos.some((p) => !isDirectPhotoPath(p.url, "cleaning"))) throw badRequest("Đường dẫn ảnh không hợp lệ");
+    await setChecklistPhotos(getDb(), user, taskId, photos);
+  });
+  refresh(taskId);
   return r;
 }
 

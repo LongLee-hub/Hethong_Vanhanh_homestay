@@ -8,80 +8,12 @@
 //   máy chủ chỉ nhận đường dẫn để gắn vào mục. Máy chủ không phải thu nhỏ ảnh nữa.
 // - Nếu mạng chặn tải thẳng thì tự gửi lại theo cách cũ (qua máy chủ app).
 import { useEffect, useRef, useState } from "react";
+import { compress, put, within } from "@/lib/photo-client";
 
 type State = { ok: boolean; error?: string } | null;
 export type PhotoTarget = { index: number; taskId?: string; propertyId?: string; area?: string };
 type Prepare = (t: PhotoTarget) => Promise<{ ok: true; stored: string; uploadUrl: string; thumbUploadUrl: string } | { ok: false; error: string }>;
 type Confirm = (t: PhotoTarget & { stored: string }) => Promise<State>;
-
-const FULL_PX = 1280;
-const THUMB_PX = 320;
-
-/** Chờ tối đa `ms`, quá thì trả `fallback` (để nút không bao giờ kẹt ở một bước). */
-function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
-}
-
-// Giữ tham chiếu canvas tới khi toBlob trả kết quả: Safari trên iPhone đôi khi không bao giờ gọi lại toBlob
-// nếu canvas bị thu hồi bộ nhớ giữa chừng (lỗi làm nút kẹt ở "Đang nén…").
-const alive = new Set<HTMLCanvasElement>();
-
-function toBlob(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
-  alive.add(c);
-  return new Promise<Blob | null>((r) => {
-    try {
-      c.toBlob(r, "image/jpeg", quality);
-    } catch {
-      r(null);
-    }
-  }).finally(() => alive.delete(c));
-}
-
-function scaled(src: CanvasImageSource, w: number, h: number, px: number): HTMLCanvasElement {
-  const k = Math.min(1, px / Math.max(w, h));
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w * k));
-  c.height = Math.max(1, Math.round(h * k));
-  c.getContext("2d")!.drawImage(src, 0, 0, c.width, c.height);
-  return c;
-}
-
-/** Nén ảnh 1280px, rồi lấy ảnh nhỏ 320px từ chính ảnh đã nén (làm lần lượt cho đỡ tốn bộ nhớ điện thoại). */
-async function compressNow(f: File): Promise<{ full: Blob; thumb: Blob | null }> {
-  const bmp = await createImageBitmap(f);
-  let big: HTMLCanvasElement;
-  try {
-    big = scaled(bmp, bmp.width, bmp.height, FULL_PX);
-  } finally {
-    bmp.close();
-  }
-  const full = await toBlob(big, 0.75);
-  if (!full) throw new Error("toBlob");
-  const thumb = await toBlob(scaled(big, big.width, big.height, THUMB_PX), 0.7);
-  big.width = big.height = 0; // trả bộ nhớ canvas ngay (Safari giới hạn tổng bộ nhớ canvas)
-  return { full, thumb };
-}
-
-/** Nén không quá 10 giây; lỗi hoặc quá giờ thì gửi ảnh gốc (máy chủ tự tạo ảnh nhỏ khi cần). */
-async function compress(f: File): Promise<{ full: Blob; thumb: Blob | null }> {
-  const raw = { full: f as Blob, thumb: null };
-  return within(compressNow(f).catch(() => raw), 10_000, raw);
-}
-
-/** PUT file lên link có chữ ký, báo % đã tải. */
-function put(url: string, body: Blob, onPct?: (n: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open("PUT", url);
-    x.setRequestHeader("Content-Type", "image/jpeg");
-    if (onPct) x.upload.onprogress = (e) => { if (e.lengthComputable) onPct(Math.round((e.loaded / e.total) * 100)); };
-    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(String(x.status))));
-    x.onerror = () => reject(new Error("network"));
-    x.timeout = 60_000;
-    x.ontimeout = () => reject(new Error("network"));
-    x.send(body);
-  });
-}
 
 class UploadFailed extends Error {}
 

@@ -275,24 +275,41 @@ export async function toggleChecklistItem(db: DB, user: SessionUser, taskId: str
 
 /** Gắn ảnh cho một mục checklist (chụp lại thì thay ảnh cũ). Ảnh cũng vào danh sách ảnh nghiệm thu của việc. */
 export async function setChecklistPhoto(db: DB, user: SessionUser, taskId: string, index: number, url: string) {
+  await setChecklistPhotos(db, user, taskId, [{ index, url }]);
+}
+
+/**
+ * Gắn nhiều ảnh một lần (luồng "Chụp liền": lưu cả lượt sau khi xem lại). Đọc và ghi checklist một lần
+ * nên không bị mất ảnh khi gắn nhiều mục cùng lúc. Một mục sai thì không gắn ảnh nào.
+ */
+export async function setChecklistPhotos(db: DB, user: SessionUser, taskId: string, photos: { index: number; url: string }[]) {
+  if (!photos.length) throw badRequest("Chưa có ảnh");
   const t = await loadTaskForWork(db, user, taskId);
   if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
   const [cl] = await db.select().from(checklistResults).where(eq(checklistResults.taskId, taskId)).limit(1);
   const list = [...((cl?.results ?? []) as ChecklistItem[])];
-  if (!list[index]) throw badRequest("Không có mục này");
-  if (isVideo(url) && !list[index].allowVideo) throw badRequest("Mục này chỉ nhận ảnh, không nhận video");
-  // Có ảnh tức là đã làm mục đó: tick luôn cho nhân viên đỡ một thao tác
-  list[index] = { ...list[index], photo: url, done: true };
+  for (const { index, url } of photos) {
+    if (!Number.isInteger(index) || !list[index]) throw badRequest("Không có mục này");
+    if (isVideo(url) && !list[index].allowVideo) throw badRequest("Mục này chỉ nhận ảnh, không nhận video");
+    // Có ảnh tức là đã làm mục đó: tick luôn cho nhân viên đỡ một thao tác
+    list[index] = { ...list[index], photo: url, done: true };
+  }
   await writeChecklist(db, taskId, list);
-  await db.update(tasks).set({ photoUrls: [...t.photoUrls, url], status: t.status === "TODO" ? "IN_PROGRESS" : t.status, startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
+  await db.update(tasks).set({ photoUrls: [...t.photoUrls, ...photos.map((p) => p.url)], status: t.status === "TODO" ? "IN_PROGRESS" : t.status, startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
 }
 
-/** Kiểm tra trước khi cấp link tải ảnh thẳng lên kho: việc còn mở, người dọn được làm việc này, mục có tồn tại. */
-export async function assertCanAttachPhoto(db: DB, user: SessionUser, taskId: string, index: number) {
+/**
+ * Kiểm tra trước khi cấp link tải ảnh thẳng lên kho: việc còn mở, người dọn được làm việc này, mục có tồn tại.
+ * Trả tên mục và thứ tự của mục trong các mục cần ảnh (để đặt tên tệp theo mục).
+ */
+export async function assertCanAttachPhoto(db: DB, user: SessionUser, taskId: string, index: number): Promise<{ item: string; order: number }> {
   const t = await loadTaskForWork(db, user, taskId);
   if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
   const [cl] = await db.select().from(checklistResults).where(eq(checklistResults.taskId, taskId)).limit(1);
-  if (!((cl?.results ?? []) as ChecklistItem[])[index]) throw badRequest("Không có mục này");
+  const list = (cl?.results ?? []) as ChecklistItem[];
+  const it = list[index];
+  if (!it) throw badRequest("Không có mục này");
+  return { item: it.item, order: list.slice(0, index + 1).filter((c) => c.needPhoto).length || index + 1 };
 }
 
 /** Kiểm tra trước khi cấp link tải video: việc còn mở, người dọn được làm việc này và mục cho phép video. */

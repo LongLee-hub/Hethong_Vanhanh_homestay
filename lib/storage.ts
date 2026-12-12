@@ -83,6 +83,9 @@ async function signUpload(path: string): Promise<string> {
   return `${base}/storage/v1${url}`;
 }
 
+/** Phần tên theo mục ghép vào tên tệp ảnh: "m03" hoặc "m03-chu-khong-dau". */
+const PHOTO_LABEL = /^m\d{2}(-[a-z0-9]+)*$/;
+
 /** Thư mục ảnh checklist được phép tải thẳng từ trình duyệt. */
 export const DIRECT_PHOTO_FOLDERS = ["cleaning", "area-checks"] as const;
 export type DirectPhotoFolder = (typeof DIRECT_PHOTO_FOLDERS)[number];
@@ -91,15 +94,18 @@ export type DirectPhotoFolder = (typeof DIRECT_PHOTO_FOLDERS)[number];
  * Ảnh checklist tải thẳng từ điện thoại lên Supabase, không đi vòng qua máy chủ app (nhanh gấp đôi, không tốn
  * thời gian thu nhỏ bằng sharp trên Vercel). Trình duyệt tự nén ảnh 1280px và ảnh nhỏ 320px rồi PUT cả hai song song.
  */
-export async function createPhotoUpload(folder: DirectPhotoFolder): Promise<{ stored: string; uploadUrl: string; thumbUploadUrl: string }> {
-  const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.jpg`;
+export async function createPhotoUpload(folder: DirectPhotoFolder, label?: string): Promise<{ stored: string; uploadUrl: string; thumbUploadUrl: string }> {
+  // label: tên theo mục checklist ("m03-long-bon-cau", xem lib/checklist-shoot.ts) ghép sau mã ngẫu nhiên,
+  // để mở kho ảnh là biết ảnh của mục nào. Mã ngẫu nhiên vẫn đứng trước nên đường dẫn không đoán được.
+  const tail = label && PHOTO_LABEL.test(label) ? `-${label}` : "";
+  const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}${tail}.jpg`;
   const [uploadUrl, thumbUploadUrl] = await Promise.all([signUpload(path), signUpload(`${THUMB_DIR}/${path}`)]);
   return { stored: `${BUCKET}/${path}`, uploadUrl, thumbUploadUrl };
 }
 
 /** Đường dẫn ảnh do trình duyệt báo về có đúng dạng link đã cấp không (chống gắn ảnh của chỗ khác). */
 export function isDirectPhotoPath(stored: string, folder: DirectPhotoFolder): boolean {
-  const re = new RegExp(`^${BUCKET.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/${folder}/\\d{4}-\\d{2}-\\d{2}/[0-9a-f-]{36}\\.jpg$`);
+  const re = new RegExp(`^${BUCKET.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/${folder}/\\d{4}-\\d{2}-\\d{2}/[0-9a-f-]{36}(-${PHOTO_LABEL.source.slice(1, -1)})?\\.jpg$`);
   return re.test(stored);
 }
 
