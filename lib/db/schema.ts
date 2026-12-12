@@ -24,6 +24,8 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull(),
   active: boolean("active").notNull().default(true),
   createdAt: ts("created_at").notNull().defaultNow(),
+  /** Vị trí công việc (Báo cáo công việc): CLEANER, SUPERVISOR, CSKH, TECH, MANAGER. Tách khỏi role (quyền truy cập). */
+  position: text("position"),
 });
 
 export const investors = pgTable("investors", {
@@ -773,3 +775,116 @@ export const dayladauPayoutItems = pgTable(
     index("dl_payout_items_booking").on(t.bookingId),
   ],
 );
+
+// ---------- Báo cáo công việc (lib/services/work-reports.ts) ----------
+
+/** Báo cáo cuối ca: một bản mỗi người mỗi ngày. summary: số liệu app tự gom lúc nộp. */
+export const shiftReports = pgTable(
+  "shift_reports",
+  {
+    id: id(),
+    userId: text("user_id").notNull().references(() => users.id),
+    date: day("date").notNull(),
+    position: text("position").notNull(),
+    propertyId: text("property_id").references(() => properties.id),
+    summary: jsonb("summary").notNull().default(sql`'{}'::jsonb`),
+    unfinished: text("unfinished"),
+    supplies: text("supplies"),
+    lostItems: text("lost_items"),
+    handover: text("handover"),
+    /** CSKH nhập mỗi tuần từ trang quản trị OTA: thời gian phản hồi tin nhắn TB (phút), ca ngày / ca đêm (KPI 15). */
+    msgResponseDayMin: integer("msg_response_day_min"),
+    msgResponseNightMin: integer("msg_response_night_min"),
+    submittedAt: ts("submitted_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("shift_reports_user_date").on(t.userId, t.date)],
+);
+
+/** Phiếu kiểm phòng 100 điểm của giám sát: nghiệm thu sau dọn (ACCEPT) hoặc kiểm đột xuất (SPOT). */
+export const roomInspections = pgTable(
+  "room_inspections",
+  {
+    id: id(),
+    propertyId: text("property_id").notNull().references(() => properties.id),
+    roomId: text("room_id"),
+    taskId: text("task_id"),
+    kind: text("kind").notNull(), // ACCEPT, SPOT
+    /** { bed, bath, dust, floor, amenity, device }: điểm từng mục theo thang trong INSPECTION_ITEMS. */
+    scores: jsonb("scores").notNull(),
+    total: integer("total").notNull(),
+    fatal: text("fatal").array().notNull().default(sql`'{}'::text[]`),
+    passed: boolean("passed").notNull(),
+    /** Lần nghiệm thu đầu của lượt dọn (KPI 11 tính phòng Đạt ngay lần đầu). */
+    firstAttempt: boolean("first_attempt").notNull().default(true),
+    note: text("note"),
+    photoUrl: text("photo_url"),
+    inspectorId: text("inspector_id").notNull().references(() => users.id),
+    cleanerId: text("cleaner_id"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("room_inspections_prop_at").on(t.propertyId, t.createdAt)],
+);
+
+/** Sự cố khách báo, CSKH ghi (KPI 14). handler: SELF, TECH, SUPERVISOR. */
+export const guestIncidents = pgTable(
+  "guest_incidents",
+  {
+    id: id(),
+    propertyId: text("property_id").notNull().references(() => properties.id),
+    roomId: text("room_id"),
+    category: text("category").notNull(),
+    description: text("description").notNull(),
+    guestReportedAt: ts("guest_reported_at").notNull(),
+    handler: text("handler").notNull().default("SELF"),
+    createdById: text("created_by_id").notNull().references(() => users.id),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    resolvedAt: ts("resolved_at"),
+    resolvedById: text("resolved_by_id"),
+    roomChanged: boolean("room_changed").notNull().default(false),
+    resolutionNote: text("resolution_note"),
+    ticketId: text("ticket_id"),
+  },
+  (t) => [index("guest_incidents_prop_open").on(t.propertyId, t.resolvedAt)],
+);
+
+/** Phiếu sửa chữa của kỹ thuật (KPI 19, 20, 21). Đóng phiếu có chi phí thì tạo một khoản chi chờ duyệt. */
+export const maintenanceTickets = pgTable(
+  "maintenance_tickets",
+  {
+    id: id(),
+    propertyId: text("property_id").notNull().references(() => properties.id),
+    roomId: text("room_id"),
+    title: text("title").notNull(),
+    category: text("category").notNull().default("OTHER"),
+    urgent: boolean("urgent").notNull().default(false),
+    source: text("source").notNull().default("STAFF"), // GUEST, STAFF, PERIODIC
+    incidentId: text("incident_id"),
+    reportedAt: ts("reported_at").notNull().defaultNow(),
+    createdById: text("created_by_id").notNull().references(() => users.id),
+    assigneeId: text("assignee_id").references(() => users.id),
+    acceptedAt: ts("accepted_at"),
+    arrivedAt: ts("arrived_at"),
+    arrivedPhotoUrl: text("arrived_photo_url"),
+    completedAt: ts("completed_at"),
+    cause: text("cause"),
+    fixNote: text("fix_note"),
+    cost: money("cost"),
+    invoicePhotoUrl: text("invoice_photo_url"),
+    beforePhotoUrl: text("before_photo_url"),
+    afterPhotoUrl: text("after_photo_url"),
+    needRevisit: boolean("need_revisit").notNull().default(false),
+    /** Phiếu trước của cùng phòng, cùng loại đã đóng trong 30 ngày (tái phát, KPI 20). */
+    recurredFromId: text("recurred_from_id"),
+    expenseId: text("expense_id"),
+  },
+  (t) => [index("maintenance_tickets_prop_open").on(t.propertyId, t.completedAt)],
+);
+
+/** CSKH phân loại đơn hủy: khách hủy hay chủ nhà hủy (KPI 16). */
+export const cancelTags = pgTable("cancel_tags", {
+  bookingId: text("booking_id").primaryKey().references(() => bookings.id),
+  byWhom: text("by_whom").notNull(), // GUEST, HOST
+  reason: text("reason"),
+  taggedById: text("tagged_by_id").notNull(),
+  taggedAt: ts("tagged_at").notNull().defaultNow(),
+});

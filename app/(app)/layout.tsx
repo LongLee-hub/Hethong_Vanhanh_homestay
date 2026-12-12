@@ -33,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
+    ["/bao-cao-cong-viec", "Báo cáo công việc", can(user, "workTask") || can(user, "assignTask")],
     ["/daily-report", "Daily report", can(user, "assignTask")],
     // Buồng phòng làm việc ở tab Dọn phòng; tab Công việc chỉ còn cho quản lý/kế toán/admin (giao việc, xử lý đánh giá)
     ["/tasks", "Công việc", can(user, "workTask") && user.role !== "HOUSEKEEPER"],

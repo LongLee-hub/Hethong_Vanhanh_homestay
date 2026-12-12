@@ -33,7 +33,7 @@ export interface CreateUserInput extends UserInput {
 export async function listUsers(db: DB, user: SessionUser) {
   requirePermission(user, "admin");
   const [us, access, invs] = await Promise.all([
-    db.select({ id: users.id, name: users.name, phone: users.phone, email: users.email, role: users.role, active: users.active, createdAt: users.createdAt })
+    db.select({ id: users.id, name: users.name, phone: users.phone, email: users.email, role: users.role, position: users.position, active: users.active, createdAt: users.createdAt })
       .from(users).orderBy(asc(users.name)),
     db.select().from(userPropertyAccess),
     db.select({ id: investors.id, name: investors.name, userId: investors.userId }).from(investors),

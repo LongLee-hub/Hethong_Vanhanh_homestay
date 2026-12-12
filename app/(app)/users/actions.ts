@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
 import type { Role } from "@/lib/auth/access";
+import { setUserPosition } from "@/lib/services/work-reports";
 import { createUser, deleteUser, resetPassword, setUserActive, setUserProperties, updateUser } from "@/lib/services/users";
 
 type State = { ok: boolean; error?: string } | null;
@@ -34,6 +35,11 @@ export async function updateUserAction(_: State, f: FormData): Promise<State> {
 export async function setUserPropertiesAction(_: State, f: FormData): Promise<State> {
   const user = await requireUser();
   return run(() => setUserProperties(getDb(), user, s(f, "userId"), ids(f)));
+}
+
+export async function setUserPositionAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  return run(() => setUserPosition(getDb(), user, s(f, "userId"), s(f, "position") || null));
 }
 
 export async function resetPasswordAction(_: State, f: FormData): Promise<State> {
