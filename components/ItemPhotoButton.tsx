@@ -17,30 +17,55 @@ type Confirm = (t: PhotoTarget & { stored: string }) => Promise<State>;
 const FULL_PX = 1280;
 const THUMB_PX = 320;
 
-/** Nén ảnh về cạnh dài tối đa `px`, JPEG. */
-function toJpeg(bmp: ImageBitmap, px: number, quality: number): Promise<Blob | null> {
-  const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * k);
-  c.height = Math.round(bmp.height * k);
-  const g = c.getContext("2d")!;
-  g.imageSmoothingQuality = "high";
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, "image/jpeg", quality));
+/** Chờ tối đa `ms`, quá thì trả `fallback` (để nút không bao giờ kẹt ở một bước). */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
 }
 
-async function compress(f: File): Promise<{ full: Blob; thumb: Blob | null }> {
-  try {
-    const bmp = await createImageBitmap(f);
+// Giữ tham chiếu canvas tới khi toBlob trả kết quả: Safari trên iPhone đôi khi không bao giờ gọi lại toBlob
+// nếu canvas bị thu hồi bộ nhớ giữa chừng (lỗi làm nút kẹt ở "Đang nén…").
+const alive = new Set<HTMLCanvasElement>();
+
+function toBlob(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  alive.add(c);
+  return new Promise<Blob | null>((r) => {
     try {
-      const [full, thumb] = await Promise.all([toJpeg(bmp, FULL_PX, 0.75), toJpeg(bmp, THUMB_PX, 0.7)]);
-      return { full: full ?? f, thumb };
-    } finally {
-      bmp.close();
+      c.toBlob(r, "image/jpeg", quality);
+    } catch {
+      r(null);
     }
-  } catch {
-    return { full: f, thumb: null }; // máy không đọc được ảnh: gửi ảnh gốc, máy chủ tự tạo ảnh nhỏ khi cần
+  }).finally(() => alive.delete(c));
+}
+
+function scaled(src: CanvasImageSource, w: number, h: number, px: number): HTMLCanvasElement {
+  const k = Math.min(1, px / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  c.getContext("2d")!.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Nén ảnh 1280px, rồi lấy ảnh nhỏ 320px từ chính ảnh đã nén (làm lần lượt cho đỡ tốn bộ nhớ điện thoại). */
+async function compressNow(f: File): Promise<{ full: Blob; thumb: Blob | null }> {
+  const bmp = await createImageBitmap(f);
+  let big: HTMLCanvasElement;
+  try {
+    big = scaled(bmp, bmp.width, bmp.height, FULL_PX);
+  } finally {
+    bmp.close();
   }
+  const full = await toBlob(big, 0.75);
+  if (!full) throw new Error("toBlob");
+  const thumb = await toBlob(scaled(big, big.width, big.height, THUMB_PX), 0.7);
+  big.width = big.height = 0; // trả bộ nhớ canvas ngay (Safari giới hạn tổng bộ nhớ canvas)
+  return { full, thumb };
+}
+
+/** Nén không quá 10 giây; lỗi hoặc quá giờ thì gửi ảnh gốc (máy chủ tự tạo ảnh nhỏ khi cần). */
+async function compress(f: File): Promise<{ full: Blob; thumb: Blob | null }> {
+  const raw = { full: f as Blob, thumb: null };
+  return within(compressNow(f).catch(() => raw), 10_000, raw);
 }
 
 /** PUT file lên link có chữ ký, báo % đã tải. */
@@ -96,8 +121,9 @@ export function ItemPhotoButton({ prepare, confirm, fallback, taskId, extra, ind
     setBusy("Đang nén…");
     const target: PhotoTarget = { index, ...(taskId ? { taskId } : {}), ...(extra ?? {}) };
     // Nén và xin link cùng lúc
-    const prep = prepare(target).catch(() => null);
+    const prep = within(prepare(target).catch(() => null), 20_000, null);
     const { full, thumb } = await compress(f);
+    setBusy("Đang chuẩn bị…");
     try {
       const p = await prep;
       if (p && !p.ok) throw new Error(p.error); // lỗi nghiệp vụ (việc đã đóng, không có quyền…): không thử lại
