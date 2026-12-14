@@ -334,7 +334,7 @@ export async function startCleaning(db: DB, user: SessionUser, taskId: string) {
 }
 
 /**
- * Báo cáo nhanh: hoàn thành phòng bằng MỘT ảnh toàn cảnh, không cần tick đủ checklist và đủ ảnh từng mục.
+ * Báo cáo nhanh (sau khi đã bấm "Bắt đầu dọn phòng"): hoàn thành phòng bằng MỘT ảnh toàn cảnh, không cần tick đủ checklist và đủ ảnh từng mục.
  * Ảnh vào danh sách ảnh nghiệm thu của việc (để kiểm tra quyền xem ảnh) và cột quick_photo_url
  * để Daily report biết phòng này xong theo cách báo cáo nhanh.
  */
@@ -344,6 +344,7 @@ export async function quickCompleteCleaning(db: DB, user: SessionUser, taskId: s
   const t = await loadTaskForWork(db, user, taskId);
   if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
   if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  if (t.status === "TODO") throw badRequest("Bấm \"Bắt đầu dọn phòng\" trước khi báo cáo nhanh");
   await db.update(tasks).set({
     status: "DONE", completedAt: new Date(), completedById: user.id, quickPhotoUrl: url,
     photoUrls: [...t.photoUrls, url], startedAt: sql`coalesce(${tasks.startedAt}, now())`,
@@ -355,6 +356,7 @@ export async function assertCanQuickReport(db: DB, user: SessionUser, taskId: st
   const t = await loadTaskForWork(db, user, taskId);
   if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
   if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  if (t.status === "TODO") throw badRequest("Bấm \"Bắt đầu dọn phòng\" trước khi báo cáo nhanh");
 }
 
 /** Kết thúc (hoàn thành) phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */

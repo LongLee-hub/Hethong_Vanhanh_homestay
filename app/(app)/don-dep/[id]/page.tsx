@@ -69,7 +69,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
 
       {!closed && !started && (
         <div className="clean-start">
-          <p className="small muted">Bấm khi bắt đầu vào phòng. App ghi lại giờ bắt đầu, sau đó checklist mới tick và chụp ảnh được.</p>
+          <p className="small muted">Bấm khi bắt đầu vào phòng. App ghi lại giờ bắt đầu, sau đó mới tick, chụp ảnh checklist hoặc báo cáo nhanh được.</p>
           <ActionForm action={startCleaningAction} submit={`Bắt đầu dọn phòng ${name}`} className="row">
             <input type="hidden" name="taskId" value={task.id} />
           </ActionForm>
@@ -80,7 +80,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
         <p className="clean-timer small"><b>Đang dọn</b> từ {hmVN(startedAt)}. Làm xong checklist thì bấm "Kết thúc dọn phòng" ở cuối trang.</p>
       )}
 
-      {!closed && (
+      {!closed && started && (
         <QuickReportButton taskId={task.id} roomName={name} prepare={quickPhotoUploadUrlAction} confirm={quickCompleteAction} fallback={quickCompleteUploadAction} />
       )}
 

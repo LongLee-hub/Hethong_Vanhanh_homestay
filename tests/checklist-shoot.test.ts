@@ -130,11 +130,15 @@ describe("lưu cả lượt ảnh vào checklist", () => {
     await expect(quickCompleteCleaning(db, hk, id, `${BUCKET}/cleaning-videos/x.mp4`)).rejects.toThrow(/không nhận video/);
     const url = `${BUCKET}/cleaning/2026-12-14/${uuid}-m00-bao-cao-nhanh-toan-canh.jpg`;
     expect(isDirectPhotoPath(url, "cleaning")).toBe(true);
+    await expect(assertCanQuickReport(db, hk, id)).rejects.toThrow(/Bắt đầu dọn phòng/);
+    await expect(quickCompleteCleaning(db, hk, id, url)).rejects.toThrow(/Bắt đầu dọn phòng/);
+    await startCleaning(db, hk, id);
     await quickCompleteCleaning(db, hk, id, url);
     const [t] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, id));
     expect(t).toMatchObject({ status: "DONE", quickPhotoUrl: url, completedById: hk.id });
     expect(t.photoUrls).toContain(url);
     expect(t.startedAt).not.toBeNull();
+    expect(t.completedAt!.getTime()).toBeGreaterThanOrEqual(t.startedAt!.getTime());
     await expect(quickCompleteCleaning(db, hk, id, url)).rejects.toThrow(/đã đóng/);
     const r = await cleaningDailyReport(db, mgr, D.todayVN(t.completedAt!), { propertyId: "KT" }, t.completedAt!);
     const card = r.photoCards.find((c) => c.taskId === id);
