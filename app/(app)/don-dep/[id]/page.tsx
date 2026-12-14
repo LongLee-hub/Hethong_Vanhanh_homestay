@@ -6,13 +6,14 @@ import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { ItemPhotoButton } from "@/components/ItemPhotoButton";
 import { ItemVideoButton } from "@/components/ItemVideoButton";
+import { QuickReportButton } from "@/components/QuickReportButton";
 import { ChecklistShoot, type ShootSlot } from "@/components/ChecklistShoot";
 import { shotPlan } from "@/lib/checklist-shoot";
 import { isVideo } from "@/lib/video";
 import { requireUser } from "@/lib/server";
 import { photoHref, photoThumbHref } from "@/lib/storage";
 import { cleaningTask, dayVN, hmVN, STATE_LABEL } from "@/lib/services/cleaning";
-import { completeCleaningAction, startCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemPhotosDoneAction, itemVideoAction, photoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
+import { completeCleaningAction, startCleaningAction, itemPhotoAction, itemPhotoDoneAction, itemPhotosDoneAction, itemVideoAction, photoUploadUrlAction, quickCompleteAction, quickCompleteUploadAction, quickPhotoUploadUrlAction, toggleItemAction, videoUploadUrlAction } from "../actions";
 
 export default async function CleaningChecklist({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -79,6 +80,23 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
         <p className="clean-timer small"><b>Đang dọn</b> từ {hmVN(startedAt)}. Làm xong checklist thì bấm "Kết thúc dọn phòng" ở cuối trang.</p>
       )}
 
+      {!closed && (
+        <QuickReportButton taskId={task.id} roomName={name} prepare={quickPhotoUploadUrlAction} confirm={quickCompleteAction} fallback={quickCompleteUploadAction} />
+      )}
+
+      {task.quickPhotoUrl && (
+        <div className="clean-quick done">
+          <div className="clean-quick-text">
+            <b>Hoàn thành bằng báo cáo nhanh</b>
+            <span className="small muted">Phòng được báo xong bằng 1 ảnh toàn cảnh, checklist bên dưới không làm đủ.</span>
+          </div>
+          <a className="clean-quick-review" href={photoHref(task.quickPhotoUrl)} target="_blank" rel="noreferrer">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photoThumbHref(task.quickPhotoUrl)} alt={`Ảnh toàn cảnh phòng ${name}`} loading="lazy" />
+          </a>
+        </div>
+      )}
+
       <p className="small muted clean-hint">
         {photoItems.length
           ? `${photoItems.length} việc bắt buộc chụp ảnh: bấm "Chụp liền" để chụp lần lượt trong một khung camera, hoặc chụp từng mục bằng nút máy ảnh (việc có nút "Quay video" thì quay video thay ảnh cũng được). Thiếu ảnh thì chưa hoàn thành được phòng. Mục có ảnh tự được tick, các việc còn lại tick tay.`
@@ -136,7 +154,7 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
         <div className="clean-finish">
           {task.status === "DONE" ? (
             <p className="pos">
-              <b>Đã kết thúc dọn phòng</b>{task.completedAt ? ` lúc ${hmVN(task.completedAt)} ${D.formatDateVN(dayVN(task.completedAt))}` : ""}
+              <b>{task.quickPhotoUrl ? "Đã báo cáo nhanh" : "Đã kết thúc dọn phòng"}</b>{task.completedAt ? ` lúc ${hmVN(task.completedAt)} ${D.formatDateVN(dayVN(task.completedAt))}` : ""}
               {startedAt ? `, bắt đầu ${hmVN(startedAt)}` : ""}{minutes !== null ? `, dọn trong ${minutes} phút` : ""}.
             </p>
           ) : closed ? null : blocker ? (

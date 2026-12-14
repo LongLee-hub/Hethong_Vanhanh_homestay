@@ -8,7 +8,7 @@ import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
 import { CLEANING_CHECKLIST, createTask } from "../lib/services/tasks";
-import { assertCanAttachPhoto, completeCleaning, setChecklistPhotos, startCleaning, toggleChecklistItem } from "../lib/services/cleaning";
+import { assertCanAttachPhoto, assertCanQuickReport, cleaningDailyReport, completeCleaning, quickCompleteCleaning, setChecklistPhotos, startCleaning, toggleChecklistItem } from "../lib/services/cleaning";
 import { firstSlot, nextSlot, shotFileLabel, shotPlan, slugVN } from "../lib/checklist-shoot";
 import { BUCKET, isDirectPhotoPath } from "../lib/storage";
 import * as D from "../lib/domain";
@@ -121,6 +121,25 @@ describe("lưu cả lượt ảnh vào checklist", () => {
     expect(t.photoUrls).toHaveLength(plan.length);
     for (let i = 0; i < after.length; i++) if (!after[i].needPhoto) await toggleChecklistItem(db, hk, id, i, true);
     await completeCleaning(db, hk, id);
+  });
+
+  it("báo cáo nhanh: 1 ảnh toàn cảnh hoàn thành phòng, Daily report không báo thiếu ảnh", async () => {
+    const id = await newTask();
+    await expect(completeCleaning(db, hk, id)).rejects.toThrow(/Còn thiếu/);
+    await expect(assertCanQuickReport(db, other, id)).rejects.toThrow();
+    await expect(quickCompleteCleaning(db, hk, id, `${BUCKET}/cleaning-videos/x.mp4`)).rejects.toThrow(/không nhận video/);
+    const url = `${BUCKET}/cleaning/2026-12-14/${uuid}-m00-bao-cao-nhanh-toan-canh.jpg`;
+    expect(isDirectPhotoPath(url, "cleaning")).toBe(true);
+    await quickCompleteCleaning(db, hk, id, url);
+    const [t] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, id));
+    expect(t).toMatchObject({ status: "DONE", quickPhotoUrl: url, completedById: hk.id });
+    expect(t.photoUrls).toContain(url);
+    expect(t.startedAt).not.toBeNull();
+    await expect(quickCompleteCleaning(db, hk, id, url)).rejects.toThrow(/đã đóng/);
+    const r = await cleaningDailyReport(db, mgr, D.todayVN(t.completedAt!), { propertyId: "KT" }, t.completedAt!);
+    const card = r.photoCards.find((c) => c.taskId === id);
+    expect(card).toMatchObject({ quickPhoto: url, missing: false });
+    expect(r.alerts.some((x) => x.kind === "missing" && x.href === `/don-dep/${id}`)).toBe(false);
   });
 
   it("một mục sai thì không gắn ảnh nào (không lưu nửa lượt)", async () => {

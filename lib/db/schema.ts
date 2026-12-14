@@ -441,6 +441,8 @@ export const tasks = pgTable(
     /** Người bấm hoàn thành (có thể là người ca hỗ trợ, khác người được giao). */
     completedById: text("completed_by_id"),
     photoUrls: text("photo_urls").array().notNull().default(sql`'{}'::text[]`),
+    /** Báo cáo nhanh dọn phòng: một ảnh toàn cảnh thay cho checklist đầy đủ (lib/services/cleaning.ts quickCompleteCleaning). */
+    quickPhotoUrl: text("quick_photo_url"),
     recurrenceRule: text("recurrence_rule"),
     templateId: text("template_id"),
   },

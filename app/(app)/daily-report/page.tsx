@@ -223,16 +223,24 @@ export default async function DailyReport({ searchParams }: { searchParams: Prom
                 <article key={c.taskId} data-missing={c.missing || undefined}>
                   <header>
                     <span><span><Link href={`/don-dep/${c.taskId}`}><b>{c.roomName}</b></Link> · {c.propertyName}</span><span className="small muted">{c.by}{c.completedAt ? `, xong ${hmVN(c.completedAt)}` : c.done ? "" : ", đang dọn"}</span></span>
-                    <span className={`pill ${c.missing ? "bad" : c.done ? "ok" : "fc"}`}>{have}/{c.photos.length || 0} ảnh</span>
+                    {c.quickPhoto
+                      ? <span className="pill warn">Báo cáo nhanh</span>
+                      : <span className={`pill ${c.missing ? "bad" : c.done ? "ok" : "fc"}`}>{have}/{c.photos.length || 0} ảnh</span>}
                   </header>
                   <div className="clean-slots">
-                    {c.photos.map((p, i) => p.url ? (
+                    {c.quickPhoto && (
+                      <a href={photoHref(c.quickPhoto)} target="_blank" rel="noreferrer" title="Ảnh toàn cảnh (báo cáo nhanh)">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={photoThumbHref(c.quickPhoto)} alt="Ảnh toàn cảnh (báo cáo nhanh)" loading="lazy" />
+                      </a>
+                    )}
+                    {!c.quickPhoto && c.photos.map((p, i) => p.url ? (
                       <a key={i} href={photoHref(p.url)} target="_blank" rel="noreferrer" title={p.item}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={photoThumbHref(p.url)} alt={p.item} loading="lazy" />
                       </a>
                     ) : <span key={i} className="clean-slot-missing">Thiếu ảnh: {p.item.toLowerCase()}</span>)}
-                    {!c.photos.length && <span className="small muted">Việc cũ, không có checklist ảnh.</span>}
+                    {!c.quickPhoto && !c.photos.length && <span className="small muted">Việc cũ, không có checklist ảnh.</span>}
                   </div>
                 </article>
               );

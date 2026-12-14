@@ -89,6 +89,8 @@ export interface BoardRoom {
   completedAt: Date | null;
   /** Hoàn thành nhưng thiếu ảnh bắt buộc (việc cũ trước khi có checklist ảnh, hoặc hoàn thành qua đường khác). */
   missingPhotos: boolean;
+  /** Ảnh toàn cảnh khi phòng hoàn thành bằng "Báo cáo nhanh" (không làm checklist đầy đủ). */
+  quickPhoto: string | null;
   checklist: ChecklistItem[];
   bookingId: string | null;
 }
@@ -191,7 +193,8 @@ async function boardFor(db: DB, propertyIds: string[], date: string, now: Date):
       taskId: t.id, roomId: t.roomId, roomName: (t.roomId && roomName.get(t.roomId)) || t.title, title: t.title, state,
       checkoutOn: taskDay, dueAt: t.dueAt, checkoutAt, nextCheckInAt: nextIn, nextGuest: next?.guestName ?? null, minutesToCheckIn: mins, ...st,
       assigneeId: t.assigneeId, completedById: t.completedById, completedAt: t.completedAt,
-      missingPhotos: done && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0), checklist: cl, bookingId: t.bookingId,
+      missingPhotos: done && !t.quickPhotoUrl && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0),
+      quickPhoto: t.quickPhotoUrl, checklist: cl, bookingId: t.bookingId,
     };
     out.set(t.propertyId, [...(out.get(t.propertyId) ?? []), room]);
   }
@@ -328,6 +331,30 @@ export async function startCleaning(db: DB, user: SessionUser, taskId: string) {
   if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
   if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
   await db.update(tasks).set({ status: "IN_PROGRESS", startedAt: sql`coalesce(${tasks.startedAt}, now())` }).where(eq(tasks.id, taskId));
+}
+
+/**
+ * Báo cáo nhanh: hoàn thành phòng bằng MỘT ảnh toàn cảnh, không cần tick đủ checklist và đủ ảnh từng mục.
+ * Ảnh vào danh sách ảnh nghiệm thu của việc (để kiểm tra quyền xem ảnh) và cột quick_photo_url
+ * để Daily report biết phòng này xong theo cách báo cáo nhanh.
+ */
+export async function quickCompleteCleaning(db: DB, user: SessionUser, taskId: string, url: string) {
+  if (!url) throw badRequest("Chưa có ảnh toàn cảnh");
+  if (isVideo(url)) throw badRequest("Báo cáo nhanh cần một ảnh, không nhận video");
+  const t = await loadTaskForWork(db, user, taskId);
+  if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
+  if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
+  await db.update(tasks).set({
+    status: "DONE", completedAt: new Date(), completedById: user.id, quickPhotoUrl: url,
+    photoUrls: [...t.photoUrls, url], startedAt: sql`coalesce(${tasks.startedAt}, now())`,
+  }).where(eq(tasks.id, taskId));
+}
+
+/** Kiểm tra trước khi cấp link tải ảnh toàn cảnh cho báo cáo nhanh. */
+export async function assertCanQuickReport(db: DB, user: SessionUser, taskId: string) {
+  const t = await loadTaskForWork(db, user, taskId);
+  if (t.type !== "CLEANING") throw notFound("Không tìm thấy việc dọn phòng");
+  if (t.status === "DONE" || t.status === "CANCELLED") throw badRequest("Việc đã đóng");
 }
 
 /** Kết thúc (hoàn thành) phòng: đủ tick và đủ ảnh bắt buộc (kiểm tra trong setTaskStatus). */
@@ -683,7 +710,7 @@ export async function cleaningDailyReport(db: DB, user: SessionUser, date = D.to
 
   const photoCards = props.flatMap((p) => (board.get(p.id) ?? []).filter((r) => r.state === "done" || r.photos > 0).map((r) => ({
     taskId: r.taskId, roomName: r.roomName, propertyName: p.name, by: nm(r.completedById ?? r.assigneeId),
-    completedAt: r.completedAt, done: r.state === "done", missing: r.missingPhotos,
+    completedAt: r.completedAt, done: r.state === "done", missing: r.missingPhotos, quickPhoto: r.quickPhoto,
     photos: r.checklist.filter((c) => c.needPhoto).map((c) => ({ item: c.item, url: c.photo ?? null })),
   })));
 
@@ -744,7 +771,7 @@ export async function cleaningOutcomes(db: DB, ids: string[], from: string, to: 
     const done = t.status === "DONE";
     const late = guestAt ? (done ? t.completedAt! > guestAt : now > guestAt) : !done && date < today;
     const minutes = done && t.startedAt && t.completedAt ? Math.max(0, Math.round((t.completedAt.getTime() - t.startedAt.getTime()) / 60_000)) : null;
-    return { t, date, done, late, missing: done && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0), minutes };
+    return { t, date, done, late, missing: done && !t.quickPhotoUrl && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0), minutes };
   });
 }
 

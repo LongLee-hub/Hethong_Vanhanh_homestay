@@ -9,7 +9,7 @@ import { shotFileLabel } from "@/lib/checklist-shoot";
 import { CLEANING_VIDEO_FOLDER, MAX_VIDEO_BYTES, MAX_VIDEO_MB, VIDEO_TYPES } from "@/lib/video";
 import { defaultSender, markNotificationsRead, notifyUsers } from "@/lib/services/notify";
 import { assertCanAttachAreaPhoto, completeArea, setAreaPhoto, toggleAreaItem } from "@/lib/services/area-checks";
-import { assertCanAttachPhoto, assertCanAttachVideo, assignIssue, completeCleaning, reportIssue, resolveIssue, setChecklistPhoto, setChecklistPhotos, startCleaning, toggleChecklistItem } from "@/lib/services/cleaning";
+import { assertCanAttachPhoto, assertCanAttachVideo, assertCanQuickReport, assignIssue, completeCleaning, quickCompleteCleaning, reportIssue, resolveIssue, setChecklistPhoto, setChecklistPhotos, startCleaning, toggleChecklistItem } from "@/lib/services/cleaning";
 
 type State = { ok: boolean; error?: string } | null;
 const file = (f: FormData, name: string) => {
@@ -141,6 +141,45 @@ export async function startCleaningAction(_: State, f: FormData): Promise<State>
   const user = await requireUser();
   const taskId = String(f.get("taskId"));
   const r = await action(() => startCleaning(getDb(), user, taskId));
+  refresh(taskId);
+  return r;
+}
+
+// ---------- Báo cáo nhanh: một ảnh toàn cảnh để hoàn thành phòng ----------
+/** Bước 1: kiểm tra quyền rồi cấp link để điện thoại tải ảnh toàn cảnh thẳng lên kho. */
+export async function quickPhotoUploadUrlAction(input: { taskId: string }): Promise<PhotoUpload> {
+  const user = await requireUser();
+  let out: Extract<PhotoUpload, { ok: true }> | null = null;
+  const r = await action(async () => {
+    await assertCanQuickReport(getDb(), user, String(input.taskId));
+    out = { ok: true, ...(await createPhotoUpload("cleaning", "m00-bao-cao-nhanh-toan-canh")) };
+  });
+  return r.ok && out ? out : { ok: false, error: r.error ?? "Không tạo được link tải ảnh" };
+}
+
+/** Bước 2: ảnh đã lên kho, gắn vào việc và hoàn thành phòng. */
+export async function quickCompleteAction(input: { taskId: string; stored: string }): Promise<State> {
+  const user = await requireUser();
+  const taskId = String(input.taskId);
+  const r = await action(async () => {
+    const stored = String(input.stored);
+    if (!isDirectPhotoPath(stored, "cleaning")) throw badRequest("Đường dẫn ảnh không hợp lệ");
+    await quickCompleteCleaning(getDb(), user, taskId, stored);
+  });
+  refresh(taskId);
+  return r;
+}
+
+/** Dự phòng khi mạng chặn tải thẳng: gửi ảnh qua máy chủ app. */
+export async function quickCompleteUploadAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  const taskId = String(f.get("taskId"));
+  const r = await action(async () => {
+    const photo = file(f, "photo");
+    if (!photo) throw badRequest("Chưa có ảnh toàn cảnh");
+    await assertCanQuickReport(getDb(), user, taskId);
+    await quickCompleteCleaning(getDb(), user, taskId, await uploadPhoto(photo, "cleaning"));
+  });
   refresh(taskId);
   return r;
 }

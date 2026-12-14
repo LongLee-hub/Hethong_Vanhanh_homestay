@@ -509,6 +509,15 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .clean-start form, .clean-start form > .full { width: 100%; }
 .clean-start form > .full { flex-direction: column; align-items: stretch; }
 .clean-start .btn { width: 100%; justify-content: center; padding-block: 16px; font-size: 1.02rem; white-space: normal; }
+/* Báo cáo nhanh: 1 ảnh toàn cảnh để hoàn thành phòng */
+.clean-quick { margin: 0 0 16px; padding: 16px; background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; display: grid; gap: 12px; }
+.clean-quick.done { border-style: solid; border-color: var(--warn); background: var(--warn-soft); }
+.clean-quick-text { display: grid; gap: 4px; }
+.clean-quick-btn { width: 100%; justify-content: center; gap: 8px; padding-block: 14px; white-space: normal; }
+.clean-quick-review { display: grid; gap: 12px; }
+.clean-quick-review img { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; display: block; background: var(--line); }
+.clean-quick-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+.clean-quick-actions .btn { justify-content: center; padding-block: 14px; white-space: normal; }
 .clean-timer { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); }
 .clean-check[data-locked="true"] { opacity: .55; }
 .clean-check li { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; min-height: 64px; }

@@ -260,6 +260,13 @@
       "when": 1797120000000,
       "tag": "0035_enable_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797206400000,
+      "tag": "0036_quick_report",
+      "breakpoints": true
     }
   ]
 }
