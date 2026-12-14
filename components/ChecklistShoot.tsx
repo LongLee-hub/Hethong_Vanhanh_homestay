@@ -7,11 +7,14 @@
 // - Ảnh tải thẳng lên kho ngay trong lúc chụp (chạy nền), nhưng CHƯA gắn vào checklist.
 //   Chụp xong vào màn xem lại cả lượt, chụp lại mục nào cũng được, bấm "Lưu" mới gắn cả lượt vào checklist (một lần ghi).
 // - Tên tệp trên kho theo mục ("…-m03-long-bon-cau.jpg"), máy chủ đặt khi cấp link tải.
+// - Có nút góc chụp 0.5x / 1x / 2x trên khung ngắm (máy nào có ống siêu rộng hoặc zoom thì mới hiện), nhớ lựa chọn cho lần sau.
+//   Máy có nhiều camera sau nhưng không lộ tên ống kính thì hiện nút "Đổi ống kính".
 // - Máy không mở được camera trong trang (trình duyệt cũ, chặn quyền): vẫn chạy cùng luồng, mỗi mục bấm một nút mở máy ảnh của điện thoại.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { firstSlot, nextSlot, shotFileLabel, type ShotSlot } from "@/lib/checklist-shoot";
 import { compress, grabFrame, put, within } from "@/lib/photo-client";
+import { applyZoom, backCameras, buildLenses, currentZoom, saveLens, savedLens, videoConstraints, zoomCaps, type Lens } from "@/lib/camera-lens";
 import css from "./ChecklistShoot.module.css";
 
 export type ShootSlot = ShotSlot & {
@@ -65,6 +68,13 @@ export function ChecklistShoot({ taskId, slots, prepare, saveAll, fallback }: {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const counter = useRef(0);
+  // Góc chụp
+  const [lenses, setLenses] = useState<Lens[]>([]);
+  const [lens, setLens] = useState<string | null>(null);
+  const [backIds, setBackIds] = useState<string[]>([]);
+  const [switching, setSwitching] = useState(false);
+  /** Camera chính (1x), để quay về từ ống siêu rộng. */
+  const baseId = useRef<string | undefined>(undefined);
 
   const missing = slots.filter((s) => !s.taken).length;
   const slot = slots[cur];
@@ -85,14 +95,82 @@ export function ChecklistShoot({ taskId, slots, prepare, saveAll, fallback }: {
       return;
     }
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false });
       stream.current = s;
+      baseId.current = s.getVideoTracks()[0]?.getSettings().deviceId;
       setLive(true);
       requestAnimationFrame(() => { if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); } });
+      void setupLenses();
     } catch {
       setCamError("Chưa được cấp quyền camera. Cho phép camera cho trang này, hoặc bấm nút bên dưới để chụp bằng máy ảnh của điện thoại.");
     }
   }, []);
+
+  const track = () => stream.current?.getVideoTracks()[0];
+
+  /** Thay luồng camera đang mở bằng camera khác (ống siêu rộng / camera chính). */
+  async function switchTo(deviceId: string) {
+    if (track()?.getSettings().deviceId === deviceId) return true;
+    stream.current?.getTracks().forEach((t) => t.stop());
+    let s: MediaStream;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(deviceId), audio: false });
+    } catch {
+      // Không mở được ống kính đó: quay về camera mặc định
+      s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false });
+      stream.current = s;
+      if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); }
+      return false;
+    }
+    stream.current = s;
+    if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); }
+    return true;
+  }
+
+  async function chooseLens(l: Lens) {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      let ok = true;
+      if (l.deviceId) ok = await switchTo(l.deviceId);
+      if (ok && l.kind === "zoom") ok = await applyZoom(track(), l.zoom) || l.zoom === 1;
+      if (ok) { setLens(l.key); saveLens(l.key); }
+      else setLens(l.kind === "device" ? "1" : lens);
+    } catch {
+      setCamError("Không đổi được góc chụp, đóng khung chụp rồi mở lại.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  /** Sau khi mở camera: dò ống kính/zoom, dựng nút góc chụp, dùng lại góc đã chọn lần trước. */
+  async function setupLenses() {
+    const t = track();
+    const caps = zoomCaps(t);
+    const cams = await backCameras().catch(() => [] as MediaDeviceInfo[]);
+    const list = buildLenses(caps, cams, baseId.current);
+    setLenses(list);
+    setBackIds(cams.map((c) => c.deviceId).filter(Boolean));
+    if (!list.length) { setLens(null); return; }
+    const z = currentZoom(t) ?? 1;
+    const now = list.filter((l) => l.kind === "zoom").sort((a, b) => Math.abs((a as { zoom: number }).zoom - z) - Math.abs((b as { zoom: number }).zoom - z))[0];
+    setLens(now?.key ?? "1");
+    const want = list.find((l) => l.key === savedLens());
+    if (want && want.key !== now?.key) await chooseLens(want);
+  }
+
+  /** Máy không lộ tên ống kính: xoay vòng qua các camera sau. */
+  async function cycleCamera() {
+    if (switching || backIds.length < 2) return;
+    setSwitching(true);
+    try {
+      const curId = track()?.getSettings().deviceId;
+      const nx = backIds[(backIds.indexOf(curId ?? "") + 1) % backIds.length];
+      await switchTo(nx);
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   useEffect(() => {
     if (mode === "camera") void start();
@@ -312,6 +390,23 @@ export function ChecklistShoot({ taskId, slots, prepare, saveAll, fallback }: {
                 )}
                 {!slot.sampleThumb && <span className={`${css.sample} ${css.nosample}`}>Chưa có ảnh mẫu</span>}
                 {shots[slot.index] && <span className={css.retakeTag}>Đang chụp lại mục này</span>}
+                {live && lenses.length > 0 && (
+                  <div className={css.lenses} role="group" aria-label="Góc chụp" aria-busy={switching}>
+                    {lenses.map((l) => (
+                      <button key={l.key} type="button" className={css.lens} aria-pressed={lens === l.key} disabled={switching}
+                        onClick={() => void chooseLens(l)} aria-label={l.key === "wide" ? `Góc siêu rộng ${l.label}` : `Góc chụp ${l.label}`}>
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {live && !lenses.length && backIds.length > 1 && (
+                  <div className={css.lenses}>
+                    <button type="button" className={`${css.lens} ${css.lensWide}`} onClick={() => void cycleCamera()} disabled={switching}>
+                      Đổi ống kính
+                    </button>
+                  </div>
+                )}
               </div>
 
               <ol className={css.strip} aria-label="Các mục cần chụp">

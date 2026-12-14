@@ -12,7 +12,8 @@
 .x { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 
 .frame { position: relative; flex: 1; min-height: 0; margin: 0 8px; border-radius: 14px; overflow: hidden; background: #000; }
-.media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* contain: khung ngắm hiện đúng toàn bộ ảnh sẽ chụp, không cắt mép */
+.media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .flash { position: absolute; inset: 0; background: #fff; opacity: .7; pointer-events: none; }
 .nocam { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; color: rgba(255,255,255,.85); }
 .phone { min-width: 200px; }
@@ -24,7 +25,14 @@
 .sampleBig { top: 10px; right: 10px; left: 10px; bottom: 10px; width: auto; }
 .sampleBig img { height: calc(100% - 20px); aspect-ratio: auto; object-fit: contain; }
 .nosample { width: auto; padding: 4px 8px; font-size: .7rem; border-width: 1px; border-color: rgba(255,255,255,.5); cursor: default; background: rgba(0,0,0,.5); }
-.retakeTag { position: absolute; left: 10px; bottom: 10px; padding: 3px 8px; border-radius: 6px; font-size: .72rem; font-weight: 600; background: #d9622b; }
+.retakeTag { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px; font-size: .72rem; font-weight: 600; background: #d9622b; }
+
+/* Nút góc chụp 0.5x / 1x / 2x giữa mép dưới khung ngắm, kiểu app camera */
+.lenses { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.5); }
+.lens { min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.lens[aria-pressed="true"] { background: rgba(255,255,255,.18); color: #ffd166; }
+.lens:disabled { opacity: .6; cursor: default; }
+.lensWide { padding: 0 14px; }
 
 /* Dải các mục: số thứ tự, ảnh đã chụp, thanh % đang tải */
 .strip { display: flex; gap: 6px; margin: 0; padding: 10px 12px 4px; list-style: none; overflow-x: auto; scrollbar-width: none; }
