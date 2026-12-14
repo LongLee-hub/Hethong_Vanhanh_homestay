@@ -5,6 +5,7 @@ import { NavLinks } from "@/components/NavLinks";
 import { MobileNav } from "@/components/MobileNav";
 import { Logo } from "@/components/Logo";
 import { kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
+import { canViewPricing } from "@/lib/services/pricing";
 
 // 4 mục đặt trên thanh tab dưới của điện thoại, theo việc mỗi vai trò mở nhiều nhất; còn lại nằm trong "Thêm".
 const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
@@ -40,6 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/bao-cao-cong-viec", "Báo cáo công việc", can(user, "workTask") || can(user, "assignTask")],
     ["/bao-cao-cong-viec/tong-quan", "KPI theo vị trí", can(user, "assignTask")],
     ["/daily-report", "Daily report", can(user, "assignTask")],
+    // Quản lý nhập quy tắc giá; giám sát và CSKH (trực hotline) xem việc cần tăng giá OTA và phòng trống sát giờ
+    ["/gia", "Quy tắc giá", canViewPricing(user)],
     // Buồng phòng làm việc ở tab Dọn phòng; tab Công việc chỉ còn cho quản lý/kế toán/admin (giao việc, xử lý đánh giá)
     ["/tasks", "Công việc", can(user, "workTask") && user.role !== "HOUSEKEEPER"],
     ["/attendance", "Chấm công", can(user, "clock") || can(user, "viewAllAttendance")],

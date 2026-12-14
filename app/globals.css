@@ -836,3 +836,21 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .tbl-wrap td.t-ok { color: var(--accent); font-weight: 600; }
 .tbl-wrap td.t-warn { color: var(--warn); font-weight: 600; }
 .tbl-wrap td.t-bad { color: var(--neg); font-weight: 600; }
+
+/* Quy tắc giá (/gia) */
+input[type=time] { width: 100%; padding: 12px; border: 1px solid #b0b0b0; border-radius: 10px; background: var(--surface); min-width: 0; }
+.price-tbl td { vertical-align: middle; }
+.price-tbl .nowrap { white-space: nowrap; }
+.price-tbl tr.off td > b { color: var(--muted); }
+.price-tbl .hint { margin-top: 4px; }
+.price-edit { margin-top: 8px; }
+.price-edit[open] { border-top: 1px solid var(--line); padding-top: 12px; }
+.price-slot + .price-slot { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.price-slot h3 { margin: 0 0 12px; font-size: 1rem; }
+.price-empty { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.price-empty li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.price-empty li.hit { border-color: var(--warn); background: var(--warn-soft); }
+fieldset.price-props, form fieldset.full { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset legend { margin-bottom: 8px; }
+.price-day { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.price-day input { accent-color: var(--accent); }

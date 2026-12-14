@@ -890,3 +890,43 @@ export const cancelTags = pgTable("cancel_tags", {
   taggedById: text("tagged_by_id").notNull(),
   taggedAt: ts("tagged_at").notNull().defaultNow(),
 });
+
+// ---------- Quy tắc giá (drizzle/0037_pricing_rules.sql) ----------
+/**
+ * Quy tắc giá do Quản lý nhập. kind: HOLIDAY (lễ), SEASON (mùa) — báo trực hotline tăng giá OTA trước notifyDaysBefore ngày;
+ * LAST_MINUTE — hoursBefore giờ trước khung bán slotStart, lọc phòng chưa có đơn và báo giảm discountPct %.
+ * propertyIds rỗng = mọi cơ sở. weekdays: 0 = CN … 6 = T7. floorPrice tính bằng nghìn đồng.
+ */
+export const pricingRules = pgTable(
+  "pricing_rules",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    propertyIds: text("property_ids").array().notNull().default(sql`'{}'::text[]`),
+    startOn: day("start_on"),
+    endOn: day("end_on"),
+    nightPct: numeric("night_pct", { precision: 5, scale: 2, mode: "number" }),
+    hourlyPct: numeric("hourly_pct", { precision: 5, scale: 2, mode: "number" }),
+    priceNote: text("price_note"),
+    notifyDaysBefore: integer("notify_days_before").notNull().default(14),
+    slotLabel: text("slot_label"),
+    slotStart: text("slot_start"),
+    slotEnd: text("slot_end"),
+    hoursBefore: numeric("hours_before", { precision: 4, scale: 2, mode: "number" }).notNull().default(2),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2, mode: "number" }),
+    floorPrice: integer("floor_price"),
+    minEmptyPct: integer("min_empty_pct").notNull().default(0),
+    weekdays: integer("weekdays").array().notNull().default(sql`'{0,1,2,3,4,5,6}'::integer[]`),
+    active: boolean("active").notNull().default(true),
+    note: text("note"),
+    notifiedAt: ts("notified_at"),
+    otaDoneAt: ts("ota_done_at"),
+    otaDoneBy: text("ota_done_by"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("pricing_rules_kind_start").on(t.kind, t.startOn)],
+);
