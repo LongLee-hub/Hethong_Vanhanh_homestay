@@ -80,7 +80,7 @@ async function clean(db: DB, user: SessionUser, i: PricingRuleInput) {
   const floorPrice = i.floorPrice == null ? null : Math.round(i.floorPrice);
   if (floorPrice != null && (floorPrice < 0 || floorPrice > 100_000)) throw badRequest("Giá sàn ghi bằng nghìn đồng, ví dụ 249");
   return {
-    ...base, startOn: null, endOn: null, nightPct: null, hourlyPct: null, priceNote: null,
+    ...base, startOn: null, endOn: null, nightPct: null, hourlyPct: null, priceNote: null, notifyDaysBefore: 14,
     slotLabel: i.slotLabel?.trim() || null, slotStart, slotEnd, hoursBefore, discountPct: i.discountPct, floorPrice, minEmptyPct, weekdays,
   };
 }
