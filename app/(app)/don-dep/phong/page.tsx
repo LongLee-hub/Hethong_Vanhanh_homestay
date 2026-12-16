@@ -7,8 +7,9 @@ import { can } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { requireUser } from "@/lib/server";
-import { cleaningBoard, hmVN, myShiftsToday, STATE_LABEL, workablePropertyIds, type BoardRoom } from "@/lib/services/cleaning";
+import { cleaningBoard, hmVN, myShiftsToday, roomShort, STATE_LABEL, workablePropertyIds, type BoardRoom } from "@/lib/services/cleaning";
 import { CleanNav } from "../nav";
+import { UrgentRooms } from "../urgent";
 
 const PILL = { done: "ok", urgent: "bad", doing: "fc", todo: "", missed: "warn" } as const;
 
@@ -47,13 +48,15 @@ export default async function CleaningBoard({ searchParams }: { searchParams: Pr
   const missed = board.filter((r) => r.state === "missed");
   const open = board.filter((r) => r.state !== "done" && r.state !== "missed");
   const done = board.filter((r) => r.state === "done");
-  const pct = board.length ? Math.round((done.length / board.length) * 100) : 0;
+  // Lượt dọn đã qua không tính vào tổng phải dọn (cùng cách đếm với trang tổng quan)
+  const total = board.length - missed.length;
+  const pct = total ? Math.round((done.length / total) * 100) : 0;
 
   const row = (r: BoardRoom) => (
     <li key={r.taskId}>
       <Link href={`/don-dep/${r.taskId}`} className="clean-room" data-state={r.state}>
         <span className="clean-room-main">
-          <b>{r.roomName}</b>
+          <b>Phòng {roomShort(r.roomName)}</b>
           <span className="small muted">{guestLine(r, today)}</span>
           <span className="small muted">
             {r.photoNeed ? `${r.photos}/${r.photoNeed} ảnh` : `${r.photos} ảnh`} · {r.ticks}/{r.total} việc
@@ -88,23 +91,11 @@ export default async function CleaningBoard({ searchParams }: { searchParams: Pr
       )}
 
       <section className="clean-progress" aria-label="Tiến độ hôm nay">
-        <div className="row"><span>Đã xong <b>{done.length}/{board.length}</b> phòng</span><span className="spacer" /><span className="small muted">{D.formatDateVN(today)}</span></div>
+        <div className="row"><span>Đã xong <b>{done.length}/{total}</b> phòng</span><span className="spacer" /><span className="small muted">{D.formatDateVN(today)}</span></div>
         <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Phòng đã dọn xong"><i style={{ width: `${pct}%` }} /></div>
       </section>
 
-      {urgent.map((r) => (
-        <section key={r.taskId} className="clean-alert" role="alert">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" /></svg>
-          <div>
-            <b>Dọn ngay {r.roomName}</b>
-            <p>
-              Khách đến {r.nextCheckInAt ? hmVN(r.nextCheckInAt) : ""}
-              {r.minutesToCheckIn !== null && (r.minutesToCheckIn >= 0 ? `, còn ${r.minutesToCheckIn} phút.` : `, đã quá ${-r.minutesToCheckIn} phút.`)} Phòng mới làm {r.ticks}/{r.total} việc.
-            </p>
-            <Link className="btn danger-solid" href={`/don-dep/${r.taskId}`}>Mở checklist {r.roomName}</Link>
-          </div>
-        </section>
-      ))}
+      <UrgentRooms rooms={urgent} />
 
       <h2 className="clean-h">Chưa xong <span className="muted small">xếp theo giờ khách đến</span></h2>
       {open.length ? <ul className="clean-list">{open.map(row)}</ul> : <div className="empty">{board.length ? "Đã dọn xong hết phòng hôm nay." : "Hôm nay không có phòng cần dọn."}</div>}

@@ -10,16 +10,33 @@ import { NoAccess } from "@/components/NoAccess";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { PushToggle } from "@/components/PushToggle";
 import { requireUser } from "@/lib/server";
-import { cleaningBoard, dayVN, hmVN, myShiftsToday, STATE_LABEL, workablePropertyIds, type BoardRoom } from "@/lib/services/cleaning";
+import { cleaningBoard, dayVN, hmVN, myShiftsToday, roomShort, STATE_LABEL, workablePropertyIds, type BoardRoom } from "@/lib/services/cleaning";
 import { areaChecksFor, AREA_STATE_LABEL, type AreaCheckView } from "@/lib/services/area-checks";
 import { myNotifications, vapidPublicKey } from "@/lib/services/notify";
 import { CleanNav } from "./nav";
+import { UrgentRooms } from "./urgent";
 import { markReadAction, testPushAction } from "./actions";
 
 const ROOM_PILL = { done: "ok", urgent: "bad", doing: "fc", todo: "", missed: "warn" } as const;
 const AREA_PILL = { done: "ok", doing: "fc", todo: "" } as const;
 /** Số phòng chưa xong hiện sẵn trên tổng quan; còn lại xem ở trang Dọn phòng. */
 const NEXT_ROOMS = 3;
+/** Số phòng "Dọn ngay" hiện sẵn trong thẻ đỏ; còn lại xem ở trang Dọn phòng. */
+const URGENT_ROOMS = 4;
+
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+/** Dòng phụ trên ô phòng khi cùng một phòng có hai lượt dọn trong bảng (khách trả phòng hai lần trong ngày, hoặc lượt hôm qua còn dở). */
+function tileWhen(r: BoardRoom, today: string) {
+  if (r.checkoutOn < today) return `từ ${ddmm(r.checkoutOn)}`;
+  return r.checkoutAt ? `trả ${hmVN(r.checkoutAt)}` : `hạn ${hmVN(r.dueAt)}`;
+}
+
+function missedLine(r: BoardRoom, today: string) {
+  const out = r.checkoutAt ? `Khách cũ trả ${hmVN(r.checkoutAt)}${r.checkoutOn < today ? ` ngày ${ddmm(r.checkoutOn)}` : ""}` : `Hạn ${hmVN(r.dueAt)}`;
+  const inn = r.nextCheckInAt ? `, khách mới vào ${hmVN(r.nextCheckInAt)}` : "";
+  return `${out}${inn}. Đã làm ${r.ticks}/${r.total} việc.`;
+}
 
 const weekday = (d: string) => new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 
@@ -63,8 +80,15 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
   // Cảnh báo dọn ngay của cơ sở đang xem đã hiện thành mảng đỏ nên không nhắc lại trong hộp thông báo
   const inbox = notes.filter((n) => !(n.urgent && n.propertyId === pid && n.key.endsWith(`:${today}`)));
   const urgent = board.filter((r) => r.state === "urgent");
-  const open = board.filter((r) => r.state !== "done" && r.state !== "missed");
-  const roomsDone = board.filter((r) => r.state === "done").length;
+  // Lượt dọn đã qua (khách mới đã vào phòng): không còn là việc phải làm, tách khỏi lưới và không tính vào tổng
+  const missed = board.filter((r) => r.state === "missed");
+  const active = board.filter((r) => r.state !== "missed");
+  const open = active.filter((r) => r.state !== "done");
+  const roomsDone = active.length - open.length;
+  // Phòng có hơn một lượt dọn trong lưới: ghi thêm giờ trả phòng để không trông như hiện trùng
+  const perRoom = new Map<string, number>();
+  for (const r of active) perRoom.set(r.roomId ?? r.roomName, (perRoom.get(r.roomId ?? r.roomName) ?? 0) + 1);
+  const twice = (r: BoardRoom) => (perRoom.get(r.roomId ?? r.roomName) ?? 0) > 1;
   const areasDone = areas.filter((a) => a.state === "done").length;
   const q = `?p=${pid}`;
 
@@ -92,7 +116,7 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
 
       <section className="hk-tally" aria-label="Tiến độ hôm nay">
         <Link href={`/don-dep/phong${q}`} className="hk-count">
-          <span className="hk-num"><b>{roomsDone}</b>/{board.length}</span>
+          <span className="hk-num"><b>{roomsDone}</b>/{active.length}</span>
           <span>phòng đã dọn</span>
         </Link>
         <a href="#cong-viec-chung" className="hk-count">
@@ -101,39 +125,29 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
         </a>
       </section>
 
-      {urgent.map((r) => (
-        <section key={r.taskId} className="clean-alert" role="alert">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" /></svg>
-          <div>
-            <b>Dọn ngay {r.roomName}</b>
-            <p>
-              Khách đến {r.nextCheckInAt ? hmVN(r.nextCheckInAt) : ""}
-              {r.minutesToCheckIn !== null && (r.minutesToCheckIn >= 0 ? `, còn ${r.minutesToCheckIn} phút.` : `, đã quá ${-r.minutesToCheckIn} phút.`)} Phòng mới làm {r.ticks}/{r.total} việc.
-            </p>
-            <Link className="btn danger-solid" href={`/don-dep/${r.taskId}`}>Mở checklist {r.roomName}</Link>
-          </div>
-        </section>
-      ))}
+      <UrgentRooms rooms={urgent} limit={URGENT_ROOMS} moreHref={`/don-dep/phong${q}`} />
 
       <div className="hk-grid">
         <section className="panel hk-panel" aria-labelledby="hk-rooms">
           <header>
             <h2 id="hk-rooms">Dọn phòng</h2>
-            <span className="small muted">{board.length ? `${roomsDone}/${board.length} xong` : "Không có phòng"}</span>
+            <span className="small muted">{active.length ? `${roomsDone}/${active.length} xong` : "Không có phòng"}</span>
           </header>
-          {board.length > 0 ? (
+          {active.length > 0 ? (
             <>
+              <ul className="hk-legend small muted" aria-hidden="true">
+                <li data-state="urgent">Dọn ngay</li><li data-state="doing">Đang dọn</li><li data-state="todo">Chưa dọn</li><li data-state="done">Đã xong</li>
+              </ul>
               <ul className="hk-strip" aria-label="Trạng thái từng phòng">
-                {board.map((r) => (
+                {active.map((r) => (
                   <li key={r.taskId}>
                     <Link href={`/don-dep/${r.taskId}`} data-state={r.state} title={`${r.roomName}: ${STATE_LABEL[r.state]}`}>
-                      {r.roomName}<span className="sr-only">: {STATE_LABEL[r.state]}</span>
+                      <span className="hk-tile-no"><span className="sr-only">Phòng </span>{roomShort(r.roomName)}</span>
+                      {twice(r) && <span className="hk-tile-sub">{tileWhen(r, today)}</span>}
+                      <span className="sr-only">: {STATE_LABEL[r.state]}</span>
                     </Link>
                   </li>
                 ))}
-              </ul>
-              <ul className="hk-legend small muted" aria-hidden="true">
-                <li data-state="todo">Chưa dọn</li><li data-state="doing">Đang dọn</li><li data-state="urgent">Dọn ngay</li><li data-state="done">Đã xong</li>
               </ul>
               {open.length ? (
                 <>
@@ -142,7 +156,7 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
                     {open.slice(0, NEXT_ROOMS).map((r) => (
                       <li key={r.taskId}>
                         <Link href={`/don-dep/${r.taskId}`} className="hk-row">
-                          <span className="hk-row-main"><b>{r.roomName}</b><span className="small muted">{roomLine(r, today)}, {r.ticks}/{r.total} việc</span></span>
+                          <span className="hk-row-main"><b>Phòng {roomShort(r.roomName)}</b><span className="small muted">{roomLine(r, today)}, {r.ticks}/{r.total} việc</span></span>
                           <span className={`pill ${ROOM_PILL[r.state]}`}>{STATE_LABEL[r.state]}</span>
                         </Link>
                       </li>
@@ -155,6 +169,21 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
               </Link>
             </>
           ) : <p className="small muted">Hôm nay không có phòng cần dọn ở {prop.name}.</p>}
+          {missed.length > 0 && (
+            <details className="hk-missed">
+              <summary>{missed.length} lượt dọn đã qua giờ, chưa có checklist</summary>
+              <p className="small muted">Khách mới đã vào các phòng này nên lượt dọn đã qua. Không tính vào số phòng phải dọn hôm nay.</p>
+              <ul className="hk-rows">
+                {missed.map((r) => (
+                  <li key={r.taskId}>
+                    <Link href={`/don-dep/${r.taskId}`} className="hk-row">
+                      <span className="hk-row-main"><b>Phòng {roomShort(r.roomName)}</b><span className="small muted">{missedLine(r, today)}</span></span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
 
         <section className="panel hk-panel" id="cong-viec-chung" aria-labelledby="hk-common">

@@ -413,3 +413,14 @@ describe("Việc dọn khớp với đơn (lỗi PKB 12/12)", () => {
     expect(board.find((r) => r.taskId === t.id)?.state).toBe("done");
   });
 });
+
+describe("Số phòng ngắn trên ô phòng và thẻ Dọn ngay", () => {
+  it("bỏ tên cơ sở, giữ số phòng", async () => {
+    const { roomShort } = await import("../lib/services/cleaning");
+    expect(roomShort("LOCI-Trường Chinh. 302")).toBe("302");
+    expect(roomShort("Unix PKB101")).toBe("101");
+    expect(roomShort("NESTO@102")).toBe("102");
+    expect(roomShort("LOCI HTM - 603")).toBe("603");
+    expect(roomShort("Phòng gác mái")).toBe("Phòng gác mái");
+  });
+});

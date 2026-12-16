@@ -66,6 +66,12 @@ export async function urgentMinutes(db: DB) {
 export type CleanState = "done" | "urgent" | "doing" | "todo" | "missed";
 export const STATE_LABEL: Record<CleanState, string> = { done: "Đã xong", urgent: "Dọn ngay", doing: "Đang dọn", todo: "Chưa dọn", missed: "Quá giờ, chưa có checklist" };
 
+/**
+ * Số phòng ngắn để hiện trên ô nhỏ và thẻ cảnh báo: "LOCI-Trường Chinh. 302" → "302", "Unix PKB101" → "101".
+ * Tên cơ sở đã có ở đầu trang nên không cần lặp lại trên từng ô. Tên không có số ở cuối thì giữ nguyên.
+ */
+export const roomShort = (name: string) => name.trim().match(/(\d+[A-Za-z]?)$/)?.[1] ?? name.trim();
+
 export interface BoardRoom {
   taskId: string;
   roomId: string | null;

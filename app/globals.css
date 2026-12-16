@@ -488,15 +488,24 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .clean-h { font-size: 1rem; margin: 24px 0 12px; display: flex; gap: 8px; align-items: baseline; }
 .clean-list, .clean-check, .clean-events, .clean-issues, .clean-alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .clean-room { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; min-height: 72px; }
-.clean-room:hover { border-color: var(--ink); }
+@media (hover: hover) { .clean-room:hover { border-color: var(--ink); } }
 .clean-room[data-state="urgent"] { border-color: var(--neg); border-width: 2px; padding: 13px 15px; }
 .clean-room[data-state="done"] { background: transparent; }
 .clean-room-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .clean-room-main b { font-size: 1.08rem; }
-.clean-alert { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 16px; background: var(--neg); color: #fff; margin-bottom: 12px; }
-.clean-alert svg { flex: none; margin-top: 2px; }
-.clean-alert b { font-size: 1.1rem; }
-.clean-alert p { margin: 4px 0 12px; }
+/* Thẻ "Dọn ngay": một thẻ cho mọi phòng gấp, mỗi phòng một dòng. min-width: 0 + overflow-wrap để chữ không tràn khỏi thẻ trên màn hẹp / cỡ chữ lớn. */
+.clean-alert { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--neg); color: #fff; margin-bottom: 16px; min-width: 0; }
+.clean-alert-head { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 1.08rem; line-height: 1.3; color: #fff; overflow-wrap: anywhere; }
+.clean-alert-head svg { flex: none; }
+.clean-alert-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clean-alert-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; text-decoration: none; }
+.clean-alert-row:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.clean-alert-row > svg { flex: none; }
+.clean-alert-room { flex: none; min-width: 3.4em; padding: 6px 8px; border-radius: 8px; background: #fff; color: var(--neg); font-weight: 700; font-size: 1.05rem; text-align: center; font-variant-numeric: tabular-nums; }
+.clean-alert-text { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.clean-alert-sub { font-size: .88rem; }
+.clean-alert-more { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 600; }
+@media (hover: hover) { .clean-alert-row:hover { background: rgba(255, 255, 255, .18); } }
 .btn.danger-solid { background: #fff; border-color: #fff; color: var(--neg); }
 .clean-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 16px; color: var(--muted); text-decoration: none; font-weight: 500; }
 .clean-back:hover { color: var(--ink); }
@@ -560,19 +569,22 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 /* Tổng quan buồng phòng (/don-dep): hai con số lớn, dải ô phòng theo trạng thái, ba khu công việc chung */
 .hk-tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .hk-count { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: .9rem; }
-.hk-count:hover { border-color: var(--ink); }
+@media (hover: hover) { .hk-count:hover { border-color: var(--ink); } }
 .hk-num { font-family: var(--f-display); font-size: 1.5rem; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .hk-num b { font-size: 2.4rem; font-weight: 700; color: var(--ink); }
 .hk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
 .hk-panel > header { margin-bottom: 12px; }
 .hk-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
-.hk-strip a { display: grid; place-items: center; min-height: 48px; padding: 4px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: .92rem; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); font-variant-numeric: tabular-nums; }
+.hk-strip a { display: grid; place-content: center; justify-items: center; min-height: 52px; padding: 6px 4px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 1.05rem; line-height: 1.15; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; }
+.hk-tile-sub { font-size: .7rem; font-weight: 600; }
 .hk-strip a[data-state="doing"] { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
 .hk-strip a[data-state="urgent"] { background: var(--neg); border-color: var(--neg); color: #fff; }
 .hk-strip a[data-state="missed"] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 .hk-strip a[data-state="done"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.hk-strip a:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
-.hk-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+/* Chỉ viền khi có chuột: trên điện thoại :hover "dính" lại sau khi chạm, làm một ô trông như đang được chọn */
+@media (hover: hover) { .hk-strip a:hover { outline: 2px solid var(--ink); outline-offset: 1px; } }
+.hk-strip a:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.hk-legend { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .hk-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .hk-legend li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--line); background: var(--surface); }
 .hk-legend li[data-state="doing"]::before { background: var(--gold-soft); border-color: var(--gold); }
@@ -581,13 +593,16 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
 .hk-sub { font-size: .92rem; margin: 20px 0 8px; color: var(--muted); font-weight: 600; }
 .hk-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .hk-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; min-height: 60px; }
-.hk-row:hover { border-color: var(--ink); }
+@media (hover: hover) { .hk-row:hover { border-color: var(--ink); } }
 .hk-row-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .hk-row-main b { font-size: 1.02rem; }
 .hk-area { min-height: 88px; }
 .hk-area[data-state="done"] { background: var(--accent-soft); border-color: var(--accent); }
 .hk-bar { height: 6px; margin-top: 6px; }
 .hk-done { margin: 16px 0 0; font-weight: 600; }
+.hk-missed { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
+.hk-missed summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--warn); font-weight: 600; }
+.hk-missed p { margin: 0 0 10px; }
 .hk-more { width: 100%; justify-content: center; margin-top: 12px; }
 .ck-types { margin-bottom: 12px; }
 .hk-grid + .inbox { margin-top: 24px; }
