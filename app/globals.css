@@ -931,9 +931,23 @@ fieldset legend { margin-bottom: 8px; }
 .cg-bar.hourly, .cg-sw.hourly { background-color: color-mix(in srgb, var(--accent) 25%, var(--surface)); background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, transparent) 0 3px, transparent 3px 6px); padding: 0; top: 6px; height: 13px; }
 :root[data-theme="dark"] .cg-bar:not(.hourly) { color: #06201d; }
 .cg-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--neg); border-radius: 1px; }
+/* Điện thoại: đầu trang gọn để lưới chiếm gần hết màn hình như app lịch đặt phòng; cơ sở và chú thích cuộn ngang một dòng. */
 @media (max-width: 640px) {
-  .cg-panel { padding: 10px 8px 12px; margin-inline: -8px; border-radius: 14px; }
-  .cg-scroll { --room-w: 72px; --day-w: 84px; --row-h: 44px; max-height: calc(100dvh - 200px); }
+  .cg-top { padding-block: 14px 8px; gap: 8px; }
+  .cg-top > div:first-child { display: flex; align-items: baseline; gap: 8px; width: 100%; }
+  .cg-top h1 { font-size: 1.25rem; width: auto; margin: 0; }
+  .cg-top .sched-tools { width: 100%; margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; }
+  .cg-top .sched-tools > * { flex: none; }
+  .cg-top .sched-seg a { padding: 4px 10px; min-height: 28px; font-size: .82rem; }
+  .cg-top .month-step { padding: 2px; }
+  .cg-top .month-step .btn { width: 28px; height: 28px; }
+  .cg-top + .clean-nav { margin-bottom: 8px; }
+  .cg-props { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 8px; padding: 0 16px; gap: 6px; }
+  .cg-props .chip { flex: none; padding: 4px 12px; font-size: .84rem; }
+  .cg-panel { padding: 0; margin-inline: -16px; border-radius: 0; border-inline: 0; box-shadow: none; background: transparent; border: 0; }
+  .cg-legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; font-size: .72rem; gap: 10px; padding: 0 16px; margin-bottom: 6px; white-space: nowrap; }
+  .cg-legend-gap { display: none; }
+  .cg-scroll { --room-w: 72px; --day-w: 84px; --row-h: 44px; max-height: calc(100dvh - 150px - env(safe-area-inset-bottom, 0px)); border-radius: 0; border-inline: 0; }
   .cg-room { padding: 2px 4px 2px 7px; }
-  .cg-legend { font-size: .74rem; gap: 4px 10px; }
+  .cg-panel .sched-note { padding: 0 16px; }
 }

@@ -63,7 +63,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
   const last = days[days.length - 1];
   return (
     <>
-      <div className="topbar">
+      <div className="topbar cg-top">
         <div>
           <h1>Lịch ra vào</h1>
           <p className="small muted">{D.formatDateVN(day).slice(0, 5)} – {D.formatDateVN(last)}{day === today ? " · từ hôm nay" : ""}</p>
@@ -85,7 +85,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
       </div>
       <CleanNav current="calendar" p={only ?? pid} manage={manage} />
       {props.length > 1 && (
-        <nav className="chips clean-props" aria-label="Chọn cơ sở">
+        <nav className="chips clean-props cg-props" aria-label="Chọn cơ sở">
           <Link className="chip" aria-pressed={!only} href={link({ c: null })}>Tất cả cơ sở</Link>
           {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === only} href={link({ c: p.id })}>{p.name}</Link>)}
         </nav>
