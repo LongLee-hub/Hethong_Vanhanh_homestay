@@ -59,12 +59,12 @@ export function CleanGrid({ groups, days, today, now, dayLink }: {
                     const href = c.taskId ? `/don-dep/${c.taskId}` : c.turns.length || c.arrivals.length || c.hourly.length ? dayLink(c.day, g.id) : null;
                     const body = c.label ? (
                       <span className="cg-cell" data-tone={look?.tone ?? (c.arrivals.length ? "in" : c.hourly.length ? "hourly" : "stay")}>
-                        <b>{c.label}</b>{c.sub && <span>{c.sub}</span>}
+                        <b>{c.label}</b>{c.time && <span>{c.time}</span>}
                       </span>
                     ) : null;
                     return (
                       <div key={c.day} className="cg-slot" style={{ gridColumn: i + 2 }} data-today={c.day === today || undefined}>
-                        {href && body ? <Link href={href} title={`${r.roomName} · ${dow(c.day)} ${D.formatDateVN(c.day)}`}>{body}</Link> : body}
+                        {href && body ? <Link href={href} title={`${r.roomName} · ${dow(c.day)} ${D.formatDateVN(c.day)} · ${c.label}${c.sub ? ` · ${c.sub}` : ""}`}>{body}</Link> : body}
                       </div>
                     );
                   })}

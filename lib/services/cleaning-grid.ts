@@ -37,8 +37,10 @@ export interface GridCell {
   state: TurnState | null;
   /** Dòng chính trên ô, vd "Chưa dọn" hoặc "Vào 14:00". */
   label: string;
-  /** Dòng phụ, vd "Ra 12:00 → Vào 14:00". */
+  /** Dòng phụ, vd "Ra 12:00 → Vào 14:00" (hiện khi rê / giữ ô). */
   sub: string;
+  /** Giờ khách trả khi ô có đúng một lượt dọn, hiện cạnh trạng thái trên dòng gọn. */
+  time: string;
   /** Bấm ô mở việc dọn khi ô có đúng một lượt dọn đã có việc. */
   taskId: string | null;
 }
@@ -97,7 +99,8 @@ export function gridRow(r: RoomSchedule, days: string[]): GridRow {
       label = "Khách ở";
     }
     if (arrivals.length && !turns.length && hourly.length) sub = `+ ${hourly.length} lượt giờ`;
-    return { day, turns, arrivals, hourly, staying, state, label, sub, taskId: turns.length === 1 ? turns[0].taskId : null };
+    const time = turns.length === 1 ? hm(turns[0].outAt) : "";
+    return { day, turns, arrivals, hourly, staying, state, label, sub, time, taskId: turns.length === 1 ? turns[0].taskId : null };
   });
   return { roomId: r.roomId, roomName: r.roomName, bars, cells };
 }

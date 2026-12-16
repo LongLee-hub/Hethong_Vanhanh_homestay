@@ -38,7 +38,7 @@ describe("Lịch lưới phòng × ngày", () => {
     expect(d13.arrivals.map((s) => s.bookingId)).toEqual(["Trà"]);
     expect(d14).toMatchObject({ staying: true, turns: [] });
     const one = gridRow({ ...room, turns: [room.turns[0]] }, days).cells[1];
-    expect(one).toMatchObject({ label: "Đã xong", sub: "Ra 12:00 → Vào 13:00", taskId: "task-a" });
+    expect(one).toMatchObject({ label: "Đã xong", sub: "Ra 12:00 → Vào 13:00", time: "12:00", taskId: "task-a" });
   });
 
   it("khách vào mà không có khách trả trong ngày: ô ghi giờ vào và tên khách", () => {
