@@ -465,21 +465,38 @@ export interface RoomSchedule { roomId: string; roomName: string; stays: Schedul
 export async function roomSchedule(db: DB, user: SessionUser, propertyId: string, from: string, to: string, now = new Date()) {
   requirePermission(user, "workTask");
   await assertWorkable(db, user, propertyId, D.todayVN(now));
+  const { byProperty, bufferMinutes } = await schedulesFor(db, [propertyId], from, to, now);
+  return { rooms: byProperty.get(propertyId) ?? [], bufferMinutes };
+}
+
+/**
+ * Lịch ra vào của nhiều cơ sở cùng lúc (màn lịch lưới phòng × ngày). Chỉ trả cơ sở người dùng làm được việc dọn;
+ * cơ sở khác trong `propertyIds` bị bỏ qua, không báo lỗi.
+ */
+export async function roomGrid(db: DB, user: SessionUser, propertyIds: string[], from: string, to: string, now = new Date()) {
+  requirePermission(user, "workTask");
+  const ok = new Set(await workablePropertyIds(db, user, D.todayVN(now)));
+  return schedulesFor(db, propertyIds.filter((id) => ok.has(id)), from, to, now);
+}
+
+async function schedulesFor(db: DB, propertyIds: string[], from: string, to: string, now: Date) {
+  const byProperty = new Map<string, RoomSchedule[]>();
+  if (!propertyIds.length) return { byProperty, bufferMinutes: await urgentMinutes(db) };
   const h = await stayHours(db);
   const today = D.todayVN(now);
   // Lấy rộng: khách đang ở từ trước `from`, và khách kế tiếp sau `to` (để biết hạn dọn của lượt trả phòng cuối)
-  const [bs, rs, ts, buffer] = await Promise.all([
-    db.select().from(bookings).where(and(eq(bookings.propertyId, propertyId), eq(bookings.status, "CONFIRMED"),
+  const [bs, rs, ts, buffer, boards] = await Promise.all([
+    db.select().from(bookings).where(and(inArray(bookings.propertyId, propertyIds), eq(bookings.status, "CONFIRMED"),
       lte(bookings.checkIn, D.addDays(to, 14)), gte(bookings.checkOut, D.addDays(from, -1)))),
-    db.select({ id: rooms.id, name: rooms.name, closedOn: rooms.closedOn }).from(rooms).where(eq(rooms.propertyId, propertyId)).orderBy(asc(rooms.name)),
-    db.select().from(tasks).where(and(eq(tasks.propertyId, propertyId), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
+    db.select({ id: rooms.id, propertyId: rooms.propertyId, name: rooms.name, closedOn: rooms.closedOn }).from(rooms).where(inArray(rooms.propertyId, propertyIds)).orderBy(asc(rooms.name)),
+    db.select().from(tasks).where(and(inArray(tasks.propertyId, propertyIds), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
       gte(tasks.dueAt, at(D.addDays(from, -2), "00:00")), lt(tasks.dueAt, at(D.addDays(to, 15), "00:00")))),
     urgentMinutes(db),
+    boardFor(db, propertyIds, today, now),
   ]);
-  const board = new Map(((await boardFor(db, [propertyId], today, now)).get(propertyId) ?? []).map((r) => [r.taskId, r.state]));
+  const board = new Map([...boards.values()].flat().map((r) => [r.taskId, r.state]));
   const rangeStart = at(from, "00:00");
   const rangeEnd = at(D.addDays(to, 1), "00:00");
-  const out: RoomSchedule[] = [];
   for (const r of rs) {
     const all: ScheduleStay[] = bs.filter((b) => b.roomId === r.id)
       .map((b) => ({ bookingId: b.id, guestName: b.guestName, channel: b.channel, start: arrivalOf(b, h), end: departureOf(b, h), hourly: D.isHourlyRental(b.rentalType) }))
@@ -504,9 +521,9 @@ export async function roomSchedule(db: DB, user: SessionUser, propertyId: string
         taskId: t?.id ?? null, state,
       });
     }
-    out.push({ roomId: r.id, roomName: r.name, stays, turns });
+    byProperty.set(r.propertyId, [...(byProperty.get(r.propertyId) ?? []), { roomId: r.id, roomName: r.name, stays, turns }]);
   }
-  return { rooms: out, bufferMinutes: buffer };
+  return { byProperty, bufferMinutes: buffer };
 }
 
 // ---------- Sự cố cơ sở vật chất ----------

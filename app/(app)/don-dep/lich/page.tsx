@@ -5,12 +5,16 @@ import { getDb } from "@/lib/db";
 import { properties } from "@/lib/db/schema";
 import { can } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
+import { CleanGrid } from "@/components/CleanGrid";
 import { requireUser } from "@/lib/server";
-import { hmVN, dayVN, myShiftsToday, roomSchedule, STATE_LABEL, weekStart, workablePropertyIds, type CleanTurn, type RoomSchedule, type ScheduleStay } from "@/lib/services/cleaning";
+import { hmVN, dayVN, myShiftsToday, roomGrid, roomSchedule, STATE_LABEL, workablePropertyIds, type CleanTurn, type RoomSchedule, type ScheduleStay } from "@/lib/services/cleaning";
+import { gridRow } from "@/lib/services/cleaning-grid";
 import { CleanNav } from "../nav";
 
-// Lịch ra vào cho buồng phòng: giờ nhận / trả thật của từng booking, khách theo giờ tách riêng,
-// mỗi lượt dọn có hạn xong = giờ khách kế tiếp vào − số phút đệm. Xem theo ngày (trục giờ) hoặc theo tuần.
+// Lịch ra vào cho buồng phòng, hai kiểu xem:
+// - Lưới (mặc định): mỗi hàng một phòng, mỗi cột một ngày, nhóm theo cơ sở; thanh màu là lượt khách (giờ vào → giờ ra thật),
+//   ô ngày cho biết lượt dọn và trạng thái dọn; bấm ô mở việc dọn.
+// - Theo giờ (?v=ngay): một cơ sở, một ngày, trục giờ; mỗi lượt dọn có hạn xong = giờ khách kế tiếp vào − số phút đệm.
 
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const dow = (d: string) => DOW[new Date(`${d}T00:00:00Z`).getUTCDay()];
@@ -26,6 +30,8 @@ const kindOf = (t: CleanTurn) => `${t.outHourly ? "Theo giờ" : "Qua đêm"} �
 const when = (d: Date, day: string) => (dayVN(d) === day ? hmVN(d) : `${dow(dayVN(d))} ${D.formatDateVN(dayVN(d)).slice(0, 5)} ${hmVN(d)}`);
 const pctStyle = (a: number, b: number) => ({ left: `${(a * 100).toFixed(3)}%`, width: `${(Math.max(b - a, 0) * 100).toFixed(3)}%` });
 
+const SPANS = [7, 14, 30] as const;
+
 export default async function CleaningCalendar({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
   if (!can(user, "workTask")) return <NoAccess />;
@@ -38,58 +44,103 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
   if (!props.length) return <NoAccess />;
   const pid = props.some((p) => p.id === sp.p) ? sp.p : (shifts[0]?.propertyId ?? props[0].id);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? "") ? sp.d : today;
-  const week = sp.v === "tuan";
-  const from = week ? weekStart(day) : day;
-  const to = week ? D.addDays(from, 6) : day;
-  const { rooms, bufferMinutes } = await roomSchedule(db, user, pid, from, to, now);
-  const link = (o: { d?: string; v?: "tuan" | "ngay"; p?: string }) => {
-    const v = o.v ?? (week ? "tuan" : "ngay");
-    return `/don-dep/lich?p=${o.p ?? pid}&d=${o.d ?? day}${v === "tuan" ? "&v=tuan" : ""}`;
-  };
-  const step = week ? 7 : 1;
-  const propName = props.find((p) => p.id === pid)?.name;
+  const manage = can(user, "editChecklist");
+  if (sp.v === "ngay") return <DayPage user={user} props={props} pid={pid} day={day} today={today} now={now} manage={manage} />;
 
+  // Lưới: ?c= một cơ sở, bỏ trống = mọi cơ sở; ?n= số ngày
+  const n = SPANS.find((x) => String(x) === sp.n) ?? 14;
+  const only = props.some((p) => p.id === sp.c) ? sp.c : null;
+  const shown = only ? props.filter((p) => p.id === only) : props;
+  const days = D.eachDay(day, D.addDays(day, n - 1));
+  const { byProperty } = await roomGrid(db, user, shown.map((p) => p.id), days[0], days[days.length - 1], now);
+  const groups = shown.map((p) => ({ ...p, rows: (byProperty.get(p.id) ?? []).map((r) => gridRow(r, days)) })).filter((g) => g.rows.length);
+  const link = (o: { d?: string; n?: number; c?: string | null }) => {
+    const c = o.c === undefined ? only : o.c;
+    const nn = o.n ?? n;
+    return `/don-dep/lich?d=${o.d ?? day}${nn !== 14 ? `&n=${nn}` : ""}${c ? `&c=${c}` : ""}`;
+  };
+  const dayLink = (d: string, p = only ?? pid) => `/don-dep/lich?v=ngay&p=${p}&d=${d}`;
+  const last = days[days.length - 1];
   return (
     <>
       <div className="topbar">
         <div>
           <h1>Lịch ra vào</h1>
-          <p className="small muted">{propName}: {week ? `tuần ${D.formatDateVN(from)} – ${D.formatDateVN(to)}` : `${dow(day)} ${D.formatDateVN(day)}${day === today ? " (hôm nay)" : ""}`}</p>
+          <p className="small muted">{D.formatDateVN(day).slice(0, 5)} – {D.formatDateVN(last)}{day === today ? " · từ hôm nay" : ""}</p>
         </div>
         <div className="sched-tools">
           <div className="month-step">
-            <Link className="btn" href={link({ d: D.addDays(day, -step) })} aria-label={week ? "Tuần trước" : "Ngày trước"}>‹</Link>
-            <Link className="step-label" href={link({ d: today })}>{week ? "Tuần này" : "Hôm nay"}</Link>
-            <Link className="btn" href={link({ d: D.addDays(day, step) })} aria-label={week ? "Tuần sau" : "Ngày sau"}>›</Link>
+            <Link className="btn" href={link({ d: D.addDays(day, -n) })} aria-label={`${n} ngày trước`}>‹</Link>
+            <Link className="step-label" href={link({ d: today })}>Hôm nay</Link>
+            <Link className="btn" href={link({ d: D.addDays(day, n) })} aria-label={`${n} ngày sau`}>›</Link>
           </div>
+          <nav className="sched-seg" aria-label="Số ngày">
+            {SPANS.map((x) => <Link key={x} href={link({ n: x })} aria-current={x === n ? "page" : undefined}>{x} ngày</Link>)}
+          </nav>
           <nav className="sched-seg" aria-label="Kiểu xem">
-            <Link href={link({ v: "ngay" })} aria-current={!week ? "page" : undefined}>Ngày</Link>
-            <Link href={link({ v: "tuan" })} aria-current={week ? "page" : undefined}>Tuần</Link>
+            <Link href={link({})} aria-current="page">Lưới</Link>
+            <Link href={dayLink(today >= day && today <= last ? today : day)}>Theo giờ</Link>
           </nav>
         </div>
       </div>
-      <CleanNav current="calendar" p={pid} manage={can(user, "editChecklist")} />
+      <CleanNav current="calendar" p={only ?? pid} manage={manage} />
+      {props.length > 1 && (
+        <nav className="chips clean-props" aria-label="Chọn cơ sở">
+          <Link className="chip" aria-pressed={!only} href={link({ c: null })}>Tất cả cơ sở</Link>
+          {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === only} href={link({ c: p.id })}>{p.name}</Link>)}
+        </nav>
+      )}
+      <CleanGrid groups={groups} days={days} today={today} now={now} dayLink={dayLink} />
+    </>
+  );
+}
+
+// ---------- Theo giờ: một cơ sở, một ngày ----------
+async function DayPage({ user, props, pid, day, today, now, manage }: {
+  user: Awaited<ReturnType<typeof requireUser>>; props: { id: string; name: string }[]; pid: string; day: string; today: string; now: Date; manage: boolean;
+}) {
+  const db = getDb();
+  const { rooms, bufferMinutes } = await roomSchedule(db, user, pid, day, day, now);
+  const link = (o: { d?: string; p?: string }) => `/don-dep/lich?v=ngay&p=${o.p ?? pid}&d=${o.d ?? day}`;
+  const propName = props.find((p) => p.id === pid)?.name;
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>Lịch ra vào</h1>
+          <p className="small muted">{propName}: {dow(day)} {D.formatDateVN(day)}{day === today ? " (hôm nay)" : ""}</p>
+        </div>
+        <div className="sched-tools">
+          <div className="month-step">
+            <Link className="btn" href={link({ d: D.addDays(day, -1) })} aria-label="Ngày trước">‹</Link>
+            <Link className="step-label" href={link({ d: today })}>Hôm nay</Link>
+            <Link className="btn" href={link({ d: D.addDays(day, 1) })} aria-label="Ngày sau">›</Link>
+          </div>
+          <nav className="sched-seg" aria-label="Kiểu xem">
+            <Link href={`/don-dep/lich?d=${day}&c=${pid}`}>Lưới</Link>
+            <Link href={link({})} aria-current="page">Theo giờ</Link>
+          </nav>
+        </div>
+      </div>
+      <CleanNav current="calendar" p={pid} manage={manage} />
       {props.length > 1 && (
         <nav className="chips clean-props" aria-label="Chọn cơ sở">
           {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === pid} href={link({ p: p.id })}>{p.name}</Link>)}
         </nav>
       )}
-      {week
-        ? <WeekView rooms={rooms} days={D.eachDay(from, to)} today={today} now={now} dayLink={(d) => link({ d, v: "ngay" })} />
-        : <DayView rooms={rooms} day={day} today={today} now={now} buffer={bufferMinutes} />}
+      <DayView rooms={rooms} day={day} today={today} now={now} buffer={bufferMinutes} />
     </>
   );
 }
 
-function Legend({ week }: { week?: boolean }) {
+function Legend() {
   return (
     <div className="sched-legend small">
       <span><i className="sw stay" />Khách qua đêm</span>
       <span><i className="sw stay hourly" />Khách theo giờ</span>
-      {!week && <span><i className="sw clean" />Khung dọn (đến hạn)</span>}
+      <span><i className="sw clean" />Khung dọn (đến hạn)</span>
       <span><i className="sw edge in" />Vào</span>
       <span><i className="sw edge out" />Ra</span>
-      {week && <span><b className="sched-qv">QV×2</b>Số lượt quay vòng trong ngày</span>}
     </div>
   );
 }
@@ -215,74 +266,5 @@ function DayView({ rooms, day, today, now, buffer }: { rooms: RoomSchedule[]; da
         ) : <p className="small muted">Không có khách trả phòng trong ngày.</p>}
       </section>
     </>
-  );
-}
-
-// ---------- Tuần: 7 cột ngày, thanh đặt đúng giờ ----------
-function WeekView({ rooms, days, today, now, dayLink }: { rooms: RoomSchedule[]; days: string[]; today: string; now: Date; dayLink: (d: string) => string }) {
-  const start = at(days[0], "00:00");
-  const span = days.length * 24;
-  const x = (d: Date) => Math.min(Math.max((d.getTime() - start.getTime()) / HOUR, 0), span) / span;
-  const end = at(D.addDays(days[days.length - 1], 1), "00:00");
-  const inRange = (d: Date) => d >= start && d < end;
-  const ti = days.indexOf(today);
-  return (
-    <section className="panel sched-panel">
-      <header className="sched-head"><h2>Lịch phòng 7 ngày</h2><Legend week /></header>
-      <div className="sched-scroll">
-        <div className="sched-board" style={{ minWidth: 860 }}>
-          <div className="sched-row sched-axis week">
-            <div className="sched-room small muted">Phòng</div>
-            <div className="sched-days">
-              {days.map((d) => {
-                const n = rooms.reduce((k, r) => k + r.turns.filter((t) => dayVN(t.outAt) === d).length, 0);
-                return (
-                  <Link key={d} href={dayLink(d)} data-today={d === today || undefined}>
-                    <span className="small">{d === today ? "Hôm nay" : dow(d)}</span><b>{d.slice(8)}/{d.slice(5, 7)}</b><span className="small muted">{n ? `${n} lượt dọn` : "—"}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-          <div className="sched-body" style={{ ["--cols" as string]: 7 }}>
-            {ti >= 0 && <div className="sched-today" style={{ left: `calc(var(--room-w) + (100% - var(--room-w)) * ${(ti / 7).toFixed(4)})` }} />}
-            {ti >= 0 && <div className="sched-now" style={{ left: `calc(var(--room-w) + (100% - var(--room-w)) * ${x(now).toFixed(4)})` }} />}
-            {rooms.map((r) => {
-              // Số lượt quay vòng (khách ra rồi khách khác vào trong cùng ngày) theo từng ngày
-              const qv = new Map<string, { n: number; at: Date }>();
-              for (const t of r.turns) {
-                if (!t.nextAt || dayVN(t.nextAt) !== dayVN(t.outAt) || !inRange(t.outAt)) continue;
-                const k = dayVN(t.outAt);
-                const cur = qv.get(k);
-                qv.set(k, { n: (cur?.n ?? 0) + 1, at: cur && cur.at < t.outAt ? cur.at : t.outAt });
-              }
-              return (
-                <div key={r.roomId} className="sched-row">
-                  <div className="sched-room"><b>{r.roomName}</b></div>
-                  <div className="sched-track days">
-                    {r.stays.map((s) => {
-                      const a = x(s.start), b = x(s.end);
-                      if (b <= a) return null;
-                      const startsIn = inRange(s.start), endsIn = inRange(s.end);
-                      const sub = [startsIn && `vào ${hmVN(s.start)}`, endsIn && `ra ${hmVN(s.end)}`].filter(Boolean).join(" · ") || "đang ở";
-                      return (
-                        <div key={s.bookingId} className={`sched-blk stay${s.hourly ? " hourly" : ""}`} data-in={(!s.hourly && startsIn) || undefined} data-out={(!s.hourly && endsIn) || undefined}
-                          style={pctStyle(a, b)} title={`${s.hourly ? "Theo giờ · " : ""}${s.guestName ?? "Khách"} · ${dow(dayVN(s.start))} ${hmVN(s.start)} → ${dow(dayVN(s.end))} ${hmVN(s.end)}`}>
-                          {!s.hourly && <><b>{s.guestName ?? "Khách"}</b><span>{sub}</span></>}
-                        </div>
-                      );
-                    })}
-                    {[...qv.values()].map((q, i) => (
-                      <b key={i} className="sched-qv abs" style={{ left: `calc(${(x(q.at) * 100).toFixed(3)}% - 12px)` }}>{q.n > 1 ? `QV×${q.n}` : "QV"}</b>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      <p className="small muted sched-note">Thanh đặt đúng giờ nhận / trả. Ô sọc xanh = khách theo giờ (rê chuột để xem giờ). Bấm vào một ngày để xem chi tiết theo giờ.</p>
-    </section>
   );
 }

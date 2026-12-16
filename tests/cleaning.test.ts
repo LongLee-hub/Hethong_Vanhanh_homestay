@@ -13,7 +13,7 @@ import { upsertBooking } from "../lib/services/bookings";
 import { myNotifications, notifyUsers, saveSubscription, type PushSender } from "../lib/services/notify";
 import {
   cleaningBoard, cleaningCalendar, cleaningDailyReport, cleaningWeeklyReport, completeCleaning, computeCleaningAlerts, listIssues,
-  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, startCleaning, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed, roomSchedule,
+  assignIssue, reportIssue, resolveIssue, setChecklistPhoto, startCleaning, toggleChecklistItem, weekStart, closePassedCleaningTasks, isAutoClosed, roomSchedule, roomGrid,
 } from "../lib/services/cleaning";
 import * as D from "../lib/domain";
 
@@ -375,6 +375,28 @@ describe("Lịch ra vào theo giờ", () => {
     const r = rooms.find((x) => x.roomId === "P601")!;
     expect(r.stays.map((x) => [x.bookingId, x.hourly])).toEqual([["s1", false], ["s2", true], ["s3", false]]);
     expect(r.turns.map((t) => [t.bookingId, hm(t.deadline), t.minutes, t.nextHourly])).toEqual([["s1", "10:30", 30, true], ["s2", "14:30", 30, false]]);
+  });
+});
+
+describe("Lịch lưới phòng × ngày", () => {
+  it("lấy nhiều cơ sở một lần, chỉ cơ sở người dùng làm được; lượt dọn kèm việc dọn và trạng thái", async () => {
+    const s = schema;
+    const d = D.addDays(today, 50);
+    await db.insert(s.rooms).values({ id: "L9", propertyId: "LT", name: "L109", openedOn: "2026-01-01" });
+    await db.insert(s.bookings).values([
+      { id: "g1", source: "DAYLADAU", propertyId: "KT", roomId: "P601", channel: "Airbnb", guestName: "An", checkIn: D.addDays(d, -1), checkOut: d, checkInAt: vn("14:00", D.addDays(d, -1)), checkOutAt: vn("11:00", d), status: "CONFIRMED" },
+      { id: "g2", source: "DAYLADAU", propertyId: "LT", roomId: "L9", channel: "Dayladau", guestName: "Bình", checkIn: d, checkOut: D.addDays(d, 1), checkInAt: vn("15:00", d), checkOutAt: vn("12:00", D.addDays(d, 1)), status: "CONFIRMED" },
+    ]);
+    await generateCleaningTasks(db, d, d);
+    const mine = await roomGrid(db, mgr, ["KT", "LT"], d, D.addDays(d, 1), now);
+    expect([...mine.byProperty.keys()].sort()).toEqual(["KT", "LT"]);
+    const p601 = mine.byProperty.get("KT")!.find((r) => r.roomId === "P601")!;
+    const [tg1] = await db.select().from(s.tasks).where(eq(s.tasks.bookingId, "g1"));
+    expect(p601.turns.map((x) => [x.bookingId, x.taskId, x.state])).toEqual([["g1", tg1.id, "upcoming"]]);
+    expect(mine.byProperty.get("LT")!.find((r) => r.roomId === "L9")!.stays.map((x) => x.bookingId)).toEqual(["g2"]);
+    // Quân chỉ được giao Khương Trung: Lạc Trung bị bỏ qua, không báo lỗi
+    const q = await roomGrid(db, quan, ["KT", "LT"], d, d, now);
+    expect([...q.byProperty.keys()]).toEqual(["KT"]);
   });
 });
 
