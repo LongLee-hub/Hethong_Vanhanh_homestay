@@ -2,6 +2,7 @@ import Link from "next/link";
 import * as D from "@/lib/domain";
 import { roomShort } from "@/lib/services/cleaning";
 import { channelTone, nowFraction, TURN_LOOK, turnsPerDay, type GridRow } from "@/lib/services/cleaning-grid";
+import { GridFit } from "./GridFit";
 import { RoomFilter } from "./RoomFilter";
 
 // Lịch lưới phòng × ngày (/don-dep/lich): hàng = phòng nhóm theo cơ sở, cột = ngày.
@@ -37,7 +38,7 @@ export function CleanGrid({ groups, days, today, now, dayLink }: {
       {all.length ? (
         <div className="cg-scroll" id="cg" style={{ ["--days" as string]: days.length }}>
           <div className="cg-row cg-head">
-            <div className="cg-room cg-corner"><RoomFilter target="cg" total={all.length} /></div>
+            <div className="cg-room cg-corner"><RoomFilter target="cg" total={all.length} /><GridFit target="cg" /></div>
             {days.map((d, i) => (
               <Link key={d} href={dayLink(d)} className="cg-day" data-today={d === today || undefined} data-weekend={["T7", "CN"].includes(dow(d)) || undefined}>
                 <span className="small">{dow(d)}</span>

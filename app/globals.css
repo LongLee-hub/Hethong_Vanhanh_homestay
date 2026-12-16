@@ -963,7 +963,8 @@ fieldset legend { margin-bottom: 8px; }
   .cg-panel { padding: 0; margin-inline: -16px; border-radius: 0; border-inline: 0; box-shadow: none; background: transparent; border: 0; }
   .cg-legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; font-size: .72rem; gap: 10px; padding: 0 16px; margin-bottom: 6px; white-space: nowrap; }
   .cg-legend-gap { display: none; }
-  .cg-scroll { --room-w: 72px; --day-w: 84px; --row-h: 44px; max-height: calc(100dvh - 150px - env(safe-area-inset-bottom, 0px)); border-radius: 0; border-inline: 0; }
+  /* Chiều cao khung đặt lại bằng GridFit cho vừa tới thanh điều hướng dưới; cuộn tới đáy lưới thì cuộn tiếp cả trang, để hàng cuối không bị thanh dưới che */
+  .cg-scroll { --room-w: 72px; --day-w: 84px; --row-h: 44px; max-height: calc(100dvh - 150px - env(safe-area-inset-bottom, 0px)); min-height: 320px; border-radius: 0; border-inline: 0; overscroll-behavior-y: auto; }
   .cg-room { padding: 2px 4px 2px 7px; }
   .cg-panel .sched-note { padding: 0 16px; }
 }
