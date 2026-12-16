@@ -89,7 +89,8 @@ export function gridRow(r: RoomSchedule, days: string[]): GridRow {
       sub = `Ra ${hm(t.outAt)}${t.nextAt ? ` → Vào ${dayOf(t.nextAt) === day ? hm(t.nextAt) : `${D.formatDateVN(dayOf(t.nextAt)).slice(0, 5)}`}` : ""}`;
     } else if (turns.length > 1) {
       label = `${turns.length} lượt dọn`;
-      sub = `${TURN_LOOK[state!].label} · ra ${turns.map((t) => hm(t.outAt)).join(", ")}`;
+      const outs = turns.map((t) => hm(t.outAt)).join(", ");
+      sub = state === "upcoming" ? `Ra: ${outs}` : `${TURN_LOOK[state!].label} · ra ${outs}`;
     } else if (arrivals.length) {
       label = `Vào ${hm(arrivals[0].start)}`;
       sub = arrivals[0].guestName?.trim() || "Khách";

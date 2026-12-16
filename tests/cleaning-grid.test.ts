@@ -44,6 +44,8 @@ describe("Lịch lưới phòng × ngày", () => {
   it("lượt chưa tới ngày dọn: ô ghi Ra: giờ khách trả thay chữ Sắp tới", () => {
     const up = gridRow({ ...room, turns: [{ ...room.turns[0], state: "upcoming" }] }, days).cells[1];
     expect(up).toMatchObject({ label: "Ra: 12:00", time: "", state: "upcoming" });
+    const two = gridRow({ ...room, turns: room.turns.map((x) => ({ ...x, state: "upcoming" as const })) }, days).cells.find((c) => c.turns.length === 2);
+    expect(two?.sub).toBe("Ra: 12:00, 16:00");
   });
 
   it("khách vào mà không có khách trả trong ngày: ô ghi giờ vào và tên khách", () => {
