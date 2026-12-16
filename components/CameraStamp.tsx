@@ -104,6 +104,8 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
   const [live, setLive] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [camError, setCamError] = useState<string | null>(null);
+  /** Camera đã mở nhưng khung chưa có hình (iPhone chặn phát tự động, hoặc luồng chưa gắn được vào khung). */
+  const [stalled, setStalled] = useState(false);
   const [shot, setShot] = useState<string | null>(null);
   /** Địa chỉ đã in vào ảnh vừa chụp, gửi kèm form cho đúng với ảnh. */
   const [shotAddress, setShotAddress] = useState<string | null>(null);
@@ -165,8 +167,39 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     setLive(false);
+    setStalled(false);
   }, []);
   useEffect(() => stop, [stop]);
+
+  /**
+   * Gắn luồng camera vào khung video rồi phát.
+   * iPhone (Safari) chỉ cho phát tự động khi video đã tắt tiếng và phát trong trang (muted + playsinline) ngay trên thẻ,
+   * nên đặt cả thuộc tính lẫn property trước khi gọi play(). Phát bị chặn thì hiện nút "Chạm để bật hình".
+   */
+  const attach = useCallback(() => {
+    const v = video.current;
+    const s = stream.current;
+    if (!v || !s) return;
+    v.muted = true;
+    v.setAttribute("muted", "");
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "");
+    if (v.srcObject !== s) v.srcObject = s;
+    v.play().then(() => setStalled(false)).catch(() => setStalled(true));
+  }, []);
+
+  // Khung video chỉ xuất hiện sau khi React vẽ lại với live = true, nên gắn luồng sau mỗi lần vẽ
+  // (trước đây gắn trong requestAnimationFrame, có lúc chạy trước khi khung video có mặt: camera bật mà khung đen).
+  useEffect(() => {
+    if (live && !shot && video.current && stream.current && video.current.srcObject !== stream.current) attach();
+  });
+
+  // Mở camera 4 giây mà khung vẫn chưa có hình: cho bấm để bật hình, và hiện lối chụp bằng điện thoại
+  useEffect(() => {
+    if (!live || shot) return;
+    const t = setTimeout(() => { if (!video.current?.videoWidth) setStalled(true); }, 4000);
+    return () => clearTimeout(t);
+  }, [live, shot]);
 
   async function start(f = facing) {
     setCamError(null);
@@ -175,9 +208,11 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
       stop();
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: f, width: { ideal: 1600 }, height: { ideal: 1600 } }, audio: false });
       stream.current = s;
+      setStalled(false);
       setLive(true);
       setShot(null);
-      requestAnimationFrame(() => { if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); } });
+      // Khung video đã có sẵn (đổi camera) thì gắn ngay; lần đầu mở thì effect phía trên gắn sau khi khung hiện ra
+      attach();
     } catch {
       setCamError("Chưa được cấp quyền camera. Cho phép camera cho trang này trong cài đặt trình duyệt, hoặc dùng nút Chụp bằng điện thoại.");
     }
@@ -209,17 +244,19 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
 
   async function capture() {
     const v = video.current;
-    if (!v || !v.videoWidth) return;
+    if (!v || !v.videoWidth) { setStalled(true); attach(); return; }
     await finish(v, v.videoWidth, v.videoHeight, facing === "user");
     stop();
   }
 
   async function fromPhone(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.currentTarget.files?.[0];
+    const input = e.currentTarget; // giữ lại trước await: React bỏ currentTarget sau khi sự kiện xong
+    const f = input.files?.[0];
     if (!f) return;
     const bmp = await createImageBitmap(f);
     await finish(bmp, bmp.width, bmp.height, false);
-    e.currentTarget.value = "";
+    input.value = "";
+    stop();
   }
 
   function retake() {
@@ -258,7 +295,15 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
           <img src={shot} alt={`Ảnh ${mode === "in" ? "vào ca" : "kết thúc ca"} đã in giờ và vị trí`} className={css.media} />
         ) : live ? (
           <>
-            <video ref={video} className={`${css.media} ${facing === "user" ? css.mirror : ""}`} playsInline muted />
+            <video ref={video} className={`${css.media} ${facing === "user" ? css.mirror : ""}`} autoPlay playsInline muted
+              onLoadedMetadata={() => { if (video.current?.paused) attach(); }}
+              onPlaying={() => setStalled(false)} />
+            {stalled && (
+              <button type="button" className={css.resume} onClick={attach}>
+                <b>Chạm để bật hình camera</b>
+                <span className="small">Vẫn đen thì dùng nút Chụp bằng điện thoại bên dưới.</span>
+              </button>
+            )}
             <div className={css.stamp} aria-hidden="true">
               <b className={css.time}>{fmtTime(now)} <small className={css.tag} data-mode={mode}>{MODE_TAG[mode]}</small></b>
               <span>{fmtDate(now)}</span>
@@ -283,7 +328,7 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
           </>
         )}
         {shot && <button type="button" className="btn sm" onClick={retake}>Chụp lại</button>}
-        {!live && !shot && (
+        {((!live && !shot) || stalled) && (
           <label className="btn sm">
             Chụp bằng điện thoại
             <input type="file" accept="image/*" capture="user" className="sr-only" onChange={fromPhone} />

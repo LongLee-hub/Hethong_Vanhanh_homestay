@@ -33,3 +33,9 @@
 /* Nhãn VÀO CA / KẾT THÚC CA trong khung xem trước, cùng màu với nhãn in lên ảnh */
 .tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 6px; font-size: .7rem; font-weight: 700; letter-spacing: .02em; background: #2e9c92; color: #fff; border-radius: 3px; }
 .tag[data-mode="out"] { background: #d9622b; }
+
+/* Camera đã mở mà khung chưa có hình: nút chạm để phát (iPhone chặn phát tự động) */
+.resume { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center;
+  border: 0; cursor: pointer; color: #fff; background: rgba(14,34,38,.72); }
+.resume b { font-size: 1.05rem; }
+.resume span { color: rgba(255,255,255,.75); max-width: 30ch; }
