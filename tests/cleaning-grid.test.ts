@@ -41,6 +41,11 @@ describe("Lịch lưới phòng × ngày", () => {
     expect(one).toMatchObject({ label: "Đã xong", sub: "Ra 12:00 → Vào 13:00", time: "12:00", taskId: "task-a" });
   });
 
+  it("lượt chưa tới ngày dọn: ô ghi Ra: giờ khách trả thay chữ Sắp tới", () => {
+    const up = gridRow({ ...room, turns: [{ ...room.turns[0], state: "upcoming" }] }, days).cells[1];
+    expect(up).toMatchObject({ label: "Ra: 12:00", time: "", state: "upcoming" });
+  });
+
   it("khách vào mà không có khách trả trong ngày: ô ghi giờ vào và tên khách", () => {
     const r = gridRow({ roomId: "R", roomName: "HTM 201", stays: [stay("Lan", t("2026-12-14", "14:00"), t("2026-12-16", "12:00"))], turns: [] }, days);
     expect(r.cells[2]).toMatchObject({ label: "Vào 14:00", sub: "Lan", state: null });

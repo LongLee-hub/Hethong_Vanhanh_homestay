@@ -19,7 +19,8 @@ function GridLegend() {
       <span><i className="cg-sw ch-agoda" />Agoda</span>
       <span><i className="cg-sw hourly" />Theo giờ</span>
       <span className="cg-legend-gap" aria-hidden="true" />
-      {(["todo", "doing", "done", "urgent", "upcoming"] as const).map((k) => <span key={k}><i className="cg-dot" data-tone={TURN_LOOK[k].tone} />{TURN_LOOK[k].label}</span>)}
+      {(["todo", "doing", "done", "urgent"] as const).map((k) => <span key={k}><i className="cg-dot" data-tone={TURN_LOOK[k].tone} />{TURN_LOOK[k].label}</span>)}
+      <span><i className="cg-dot" data-tone={TURN_LOOK.upcoming.tone} />Ra: giờ khách trả (chưa tới ngày)</span>
     </div>
   );
 }
