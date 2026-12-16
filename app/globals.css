@@ -932,9 +932,12 @@ fieldset legend { margin-bottom: 8px; }
 :root[data-theme="dark"] .cg-bar:not(.hourly) { color: #06201d; }
 /* Ngày dọn: mỗi lượt một thẻ hai dòng "Ra 09:00 / Vào 14:00"; hai lượt thì xếp chồng, hàng tự cao lên */
 .cg-slot-turns { flex-direction: column; gap: 3px; }
-.cg-turn { display: grid; gap: 1px; padding: 3px 5px; border-radius: 6px; text-decoration: none; line-height: 1.1; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted); border-left: 3px solid var(--muted); min-width: 0; }
-.cg-turn b { font-size: .74rem; font-weight: 800; white-space: nowrap; }
-.cg-turn span { font-size: .68rem; font-weight: 600; white-space: nowrap; opacity: .9; }
+/* Ô không có lượt dọn (khách vào, khách ở) giữ cao một dòng khi hàng cao lên vì phòng có 2 lượt */
+.cg-slot:not(.cg-slot-turns) > * { max-height: 18px; }
+.cg-slot > a.cg-turn { display: grid; flex: none; align-content: center; position: relative; z-index: 2; overflow: hidden; gap: 1px; padding: 3px 5px; border-radius: 6px; text-decoration: none; line-height: 1.1; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted); border-left: 3px solid var(--muted); min-width: 0; }
+.cg-turn b, .cg-turn span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cg-turn b { font-size: .74rem; font-weight: 800; }
+.cg-turn span { font-size: .68rem; font-weight: 600; opacity: .9; }
 .cg-turn:hover { box-shadow: 0 0 0 1.5px var(--ink); }
 .cg-turn[data-tone="todo"] { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .cg-turn[data-tone="fc"] { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); }
