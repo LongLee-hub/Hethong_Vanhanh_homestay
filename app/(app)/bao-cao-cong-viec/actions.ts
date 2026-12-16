@@ -6,7 +6,7 @@ import { action, requireUser } from "@/lib/server";
 import { uploadPhoto } from "@/lib/storage";
 import { badRequest } from "@/lib/auth/access";
 import {
-  acceptTicket, arriveTicket, closeTicket, createIncident, createTicket, resolveIncident, saveInspection, submitShiftReport, tagCancellation,
+  acceptTicket, arriveTicket, closeTicket, createIncident, createTicket, resolveIncident, saveInspection, submitShiftReport,
   INSPECTION_ITEMS, type InspectionKey,
 } from "@/lib/services/work-reports";
 
@@ -73,11 +73,6 @@ export async function incidentAction(_: State, f: FormData): Promise<State> {
 export async function resolveIncidentAction(_: State, f: FormData): Promise<State> {
   const user = await requireUser();
   return run(() => resolveIncident(getDb(), user, s(f, "id"), { roomChanged: f.get("roomChanged") === "1", note: s(f, "note"), resolvedAt: timeToday(f, "resolvedAt") }));
-}
-
-export async function tagCancelAction(_: State, f: FormData): Promise<State> {
-  const user = await requireUser();
-  return run(() => tagCancellation(getDb(), user, s(f, "bookingId"), s(f, "byWhom"), s(f, "reason")));
 }
 
 export async function ticketAction(_: State, f: FormData): Promise<State> {

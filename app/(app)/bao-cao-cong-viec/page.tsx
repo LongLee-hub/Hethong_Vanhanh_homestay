@@ -13,11 +13,11 @@ import { requireUser } from "@/lib/server";
 import { hmVN } from "@/lib/services/cleaning";
 import {
   awaitingAcceptance, FATAL_ERRORS, INCIDENT_CATEGORY, INSPECTION_ITEMS, isPosition, listIncidents, listInspections, listTickets, myShiftReport,
-  PASS_SCORE, POSITIONS, positionOf, recentCancellations, shiftSummary, spotCoverage, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
+  PASS_SCORE, POSITIONS, positionOf, shiftSummary, spotCoverage, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
   INCIDENT_TARGET_MIN, ROOM_CHANGE_MIN, type Position, type ShiftSummary,
 } from "@/lib/services/work-reports";
 import {
-  acceptTicketAction, arriveTicketAction, closeTicketAction, incidentAction, inspectionAction, resolveIncidentAction, shiftReportAction, tagCancelAction, ticketAction,
+  acceptTicketAction, arriveTicketAction, closeTicketAction, incidentAction, inspectionAction, resolveIncidentAction, shiftReportAction, ticketAction,
 } from "./actions";
 import type { DB } from "@/lib/db";
 
@@ -59,7 +59,7 @@ function PlacePicker({ props, roomList, idp, roomOptional = true }: { props: Pro
 function summaryLines(p: Position, s: ShiftSummary): string[] {
   if (p === "CLEANER") return [`${s.roomsDone ?? 0}/${s.roomsAssigned ?? 0} phòng được giao đã dọn xong`];
   if (p === "SUPERVISOR") return [`${s.inspections ?? 0} phiếu kiểm phòng, ${s.inspectionsPassed ?? 0} phiếu đạt`];
-  if (p === "CSKH") return [`${s.incidents ?? 0} sự cố khách đã ghi, ${s.incidentsResolved ?? 0} đã xử lý xong`, `${s.cancelsTagged ?? 0} đơn hủy đã phân loại`];
+  if (p === "CSKH") return [`${s.incidents ?? 0} sự cố khách đã ghi, ${s.incidentsResolved ?? 0} đã xử lý xong`];
   if (p === "TECH") return [`${s.ticketsClosed ?? 0} phiếu sửa chữa đã đóng`];
   return [];
 }
@@ -192,8 +192,7 @@ async function SupervisorView({ db, user, props, roomList }: { db: DB; user: Ses
 }
 
 async function CskhView({ db, user, props, roomList }: { db: DB; user: SessionUser; props: Prop[]; roomList: Room[] }) {
-  const [open, cancels] = await Promise.all([listIncidents(db, user, { openOnly: true }), recentCancellations(db, user)]);
-  const untagged = cancels.filter((c) => !c.byWhom);
+  const open = await listIncidents(db, user, { openOnly: true });
   return (
     <>
       <section className="panel" aria-labelledby="h-inc">
@@ -245,26 +244,6 @@ async function CskhView({ db, user, props, roomList }: { db: DB; user: SessionUs
             <p className="hint full">Mục tiêu xử lý dưới {INCIDENT_TARGET_MIN} phút, quá {ROOM_CHANGE_MIN} phút thì đổi phòng.</p>
           </ActionForm>
         </details>
-      </section>
-      <section className="panel" aria-labelledby="h-cancel">
-        <header><h2 id="h-cancel">Phân loại đơn hủy</h2><span className="small muted">{untagged.length} đơn chưa phân loại</span></header>
-        {cancels.length ? (
-          <ul className="room-list">
-            {cancels.map((c) => (
-              <li key={c.id} className="room-row">
-                <b>{c.roomName}</b><span className="small muted">{c.propertyName} · {c.channel} · nhận phòng {D.formatDateVN(c.checkIn)}</span>
-                <span className="spacer" />
-                {c.byWhom ? <span className={`pill ${c.byWhom === "HOST" ? "bad" : ""}`}>{c.byWhom === "HOST" ? "Chủ nhà hủy" : "Khách hủy"}</span> : (
-                  <ActionForm action={tagCancelAction} submit="Lưu" className="row" submitClass="btn sm">
-                    <input type="hidden" name="bookingId" value={c.id} />
-                    <select name="byWhom" id={`cb-${c.id}`} aria-label="Ai hủy" required defaultValue=""><option value="" disabled>Ai hủy?</option><option value="GUEST">Khách hủy</option><option value="HOST">Chủ nhà hủy</option></select>
-                    <input type="text" name="reason" id={`cr-${c.id}`} placeholder="Lý do" aria-label="Lý do hủy" />
-                  </ActionForm>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="small muted">Không có đơn hủy nào trong 7 ngày qua và 30 ngày tới.</p>}
       </section>
     </>
   );
