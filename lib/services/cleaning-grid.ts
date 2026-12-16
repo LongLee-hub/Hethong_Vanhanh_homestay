@@ -24,6 +24,18 @@ export const TURN_LOOK: Record<TurnState, { label: string; tone: "ok" | "fc" | "
 const RANK: TurnState[] = ["urgent", "missed", "none", "todo", "doing", "upcoming", "done"];
 export const worstState = (ss: TurnState[]): TurnState | null => RANK.find((r) => ss.includes(r)) ?? null;
 
+/** Một lượt dọn trên ô ngày: giờ khách trả, giờ khách sau vào, trạng thái. */
+export interface TurnLine {
+  /** "Ra 09:00" */
+  out: string;
+  /** "Vào 14:00", "Vào 17/12" (khách sau vào ngày khác) hoặc "Vào: trống". */
+  next: string;
+  state: TurnState;
+  /** Chữ trạng thái (hiện khi rê / giữ, màu ô đã nói trạng thái). */
+  status: string;
+  taskId: string | null;
+}
+
 export interface GridCell {
   day: string;
   /** Lượt khách trả phòng trong ngày (mỗi lượt là một lượt dọn). */
@@ -41,6 +53,8 @@ export interface GridCell {
   sub: string;
   /** Giờ khách trả khi ô có đúng một lượt dọn, hiện cạnh trạng thái trên dòng gọn (lượt chưa tới ngày đã ghi giờ trong label). */
   time: string;
+  /** Từng lượt dọn trong ngày, theo giờ ra: ô hiện mỗi lượt một thẻ "Ra / Vào". */
+  lines: TurnLine[];
   /** Bấm ô mở việc dọn khi ô có đúng một lượt dọn đã có việc. */
   taskId: string | null;
 }
@@ -53,6 +67,8 @@ export interface GridBar {
   /** Vị trí theo tỉ lệ chiều rộng cả dải ngày (0..1). */
   left: number;
   width: number;
+  /** Thanh ngắn hơn khoảng một ngày: không đủ chỗ ghi tên (tên vẫn có khi rê / giữ). */
+  short: boolean;
   /** Bắt đầu / kết thúc nằm ngoài dải ngày đang xem (thanh bị cắt ở mép). */
   cutStart: boolean;
   cutEnd: boolean;
@@ -70,7 +86,7 @@ export function gridRow(r: RoomSchedule, days: string[]): GridRow {
     .filter((s) => s.end > start && s.start < end)
     .map((s) => ({
       bookingId: s.bookingId, guest: s.guestName?.trim() || "Khách", channel: s.channel, hourly: s.hourly,
-      left: x(s.start), width: x(s.end) - x(s.start), cutStart: s.start < start, cutEnd: s.end > end,
+      left: x(s.start), width: x(s.end) - x(s.start), short: (x(s.end) - x(s.start)) * days.length < 0.9, cutStart: s.start < start, cutEnd: s.end > end,
       title: `${s.hourly ? "Theo giờ · " : ""}${s.guestName?.trim() || "Khách"} · vào ${D.formatDateVN(dayOf(s.start)).slice(0, 5)} ${hm(s.start)} → ra ${D.formatDateVN(dayOf(s.end)).slice(0, 5)} ${hm(s.end)}`,
     }))
     .filter((b) => b.width > 0);
@@ -102,7 +118,12 @@ export function gridRow(r: RoomSchedule, days: string[]): GridRow {
     }
     if (arrivals.length && !turns.length && hourly.length) sub = `+ ${hourly.length} lượt giờ`;
     const time = turns.length === 1 && turns[0].state !== "upcoming" ? hm(turns[0].outAt) : "";
-    return { day, turns, arrivals, hourly, staying, state, label, sub, time, taskId: turns.length === 1 ? turns[0].taskId : null };
+    const lines = turns.map((t): TurnLine => ({
+      out: `Ra ${hm(t.outAt)}`,
+      next: !t.nextAt ? "Vào: trống" : dayOf(t.nextAt) === day ? `Vào ${hm(t.nextAt)}` : `Vào ${D.formatDateVN(dayOf(t.nextAt)).slice(0, 5)}`,
+      state: t.state, status: TURN_LOOK[t.state].label, taskId: t.taskId,
+    }));
+    return { day, turns, arrivals, hourly, staying, state, label, sub, time, lines, taskId: turns.length === 1 ? turns[0].taskId : null };
   });
   return { roomId: r.roomId, roomName: r.roomName, bars, cells };
 }

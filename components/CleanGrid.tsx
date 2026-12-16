@@ -13,14 +13,14 @@ const dow = (d: string) => DOW[new Date(`${d}T00:00:00Z`).getUTCDay()];
 function GridLegend() {
   return (
     <div className="cg-legend small" aria-label="Chú thích">
+      {(["todo", "doing", "done", "urgent"] as const).map((k) => <span key={k}><i className="cg-dot" data-tone={TURN_LOOK[k].tone} />{TURN_LOOK[k].label}</span>)}
+      <span><i className="cg-dot" data-tone={TURN_LOOK.upcoming.tone} />Chưa tới ngày dọn</span>
+      <span className="cg-legend-gap" aria-hidden="true" />
       <span><i className="cg-sw ch-direct" />Trực tiếp / Dayladau</span>
       <span><i className="cg-sw ch-airbnb" />Airbnb</span>
       <span><i className="cg-sw ch-booking" />Booking.com</span>
       <span><i className="cg-sw ch-agoda" />Agoda</span>
       <span><i className="cg-sw hourly" />Theo giờ</span>
-      <span className="cg-legend-gap" aria-hidden="true" />
-      {(["todo", "doing", "done", "urgent"] as const).map((k) => <span key={k}><i className="cg-dot" data-tone={TURN_LOOK[k].tone} />{TURN_LOOK[k].label}</span>)}
-      <span><i className="cg-dot" data-tone={TURN_LOOK.upcoming.tone} />Ra: giờ khách trả (chưa tới ngày)</span>
     </div>
   );
 }
@@ -63,9 +63,21 @@ export function CleanGrid({ groups, days, today, now, dayLink }: {
                         <b>{c.label}</b>{c.time && <span>{c.time}</span>}
                       </span>
                     ) : null;
+                    const when = `${r.roomName} · ${dow(c.day)} ${D.formatDateVN(c.day)}`;
+                    // Ngày có khách trả: mỗi lượt dọn một thẻ ghi rõ giờ ra và giờ khách sau vào, màu theo trạng thái dọn
+                    if (c.lines.length) return (
+                      <div key={c.day} className="cg-slot cg-slot-turns" style={{ gridColumn: i + 2 }} data-today={c.day === today || undefined}>
+                        {c.lines.map((t, k) => (
+                          <Link key={k} href={t.taskId ? `/don-dep/${t.taskId}` : dayLink(c.day, g.id)} className="cg-turn" data-tone={TURN_LOOK[t.state].tone}
+                            title={`${when} · ${t.status} · ${t.out} → ${t.next}`}>
+                            <b>{t.out}</b><span>{t.next}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    );
                     return (
                       <div key={c.day} className="cg-slot" style={{ gridColumn: i + 2 }} data-today={c.day === today || undefined}>
-                        {href && body ? <Link href={href} title={`${r.roomName} · ${dow(c.day)} ${D.formatDateVN(c.day)} · ${c.label}${c.sub ? ` · ${c.sub}` : ""}`}>{body}</Link> : body}
+                        {href && body ? <Link href={href} title={`${when} · ${c.label}${c.sub ? ` · ${c.sub}` : ""}`}>{body}</Link> : body}
                       </div>
                     );
                   })}
@@ -73,7 +85,7 @@ export function CleanGrid({ groups, days, today, now, dayLink }: {
                     {r.bars.map((b) => (
                       <span key={b.bookingId} className={`cg-bar ch-${channelTone(b.channel)}${b.hourly ? " hourly" : ""}`} data-cut-start={b.cutStart || undefined} data-cut-end={b.cutEnd || undefined}
                         style={{ left: `${(b.left * 100).toFixed(4)}%`, width: `${(b.width * 100).toFixed(4)}%` }} title={b.title}>
-                        {!b.hourly && b.guest}
+                        {!b.hourly && !b.short && b.guest}
                       </span>
                     ))}
                     {nowX !== null && <i className="cg-now" style={{ left: `${(nowX * 100).toFixed(4)}%` }} />}
@@ -84,7 +96,7 @@ export function CleanGrid({ groups, days, today, now, dayLink }: {
           ))}
         </div>
       ) : <p className="small muted">Chưa có phòng nào để hiện.</p>}
-      <p className="small muted sched-note">Thanh màu là lượt khách, đặt đúng giờ vào và giờ ra. Ô ngày cho biết lượt dọn của khách trả phòng hôm đó; bấm ô để mở việc dọn, bấm ngày để xem theo giờ.</p>
+      <p className="small muted sched-note">Thanh màu là lượt khách, đặt đúng giờ vào và giờ ra. Ngày có khách trả phòng hiện mỗi lượt dọn một thẻ: giờ khách ra, giờ khách sau vào, màu là trạng thái dọn. Bấm thẻ để mở việc dọn, bấm ngày để xem theo giờ.</p>
     </section>
   );
 }

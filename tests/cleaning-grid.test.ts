@@ -48,6 +48,23 @@ describe("Lịch lưới phòng × ngày", () => {
     expect(two?.sub).toBe("Ra: 12:00, 16:00");
   });
 
+  it("ngày dọn: mỗi lượt một thẻ ghi rõ giờ ra và giờ khách sau vào, trạng thái và việc dọn riêng", () => {
+    expect(row.cells[1].lines).toEqual([
+      { out: "Ra 12:00", next: "Vào 13:00", state: "done", status: "Đã xong", taskId: "task-a" },
+      { out: "Ra 16:00", next: "Vào 17:00", state: "urgent", status: "Dọn ngay", taskId: "task-h" },
+    ]);
+    // Khách sau vào ngày khác: ghi ngày; chưa có khách sau: ghi trống
+    const c = stay("Cúc", t("2026-12-14", "10:00"), t("2026-12-16", "12:00"));
+    const r = gridRow({ ...room, stays: [a, c], turns: [turn(a, c), turn(c, null)] }, [...days, "2026-12-15", "2026-12-16"]);
+    expect(r.cells[1].lines.map((x) => x.next)).toEqual(["Vào 14/12"]);
+    expect(r.cells[4].lines.map((x) => [x.out, x.next])).toEqual([["Ra 12:00", "Vào: trống"]]);
+    expect(row.cells[0].lines).toEqual([]);
+  });
+
+  it("thanh ngắn hơn khoảng một ngày không ghi tên khách", () => {
+    expect(row.bars.map((x) => [x.bookingId, x.short])).toEqual([["Giang", false], ["Minh", true], ["Trà", false]]);
+  });
+
   it("khách vào mà không có khách trả trong ngày: ô ghi giờ vào và tên khách", () => {
     const r = gridRow({ roomId: "R", roomName: "HTM 201", stays: [stay("Lan", t("2026-12-14", "14:00"), t("2026-12-16", "12:00"))], turns: [] }, days);
     expect(r.cells[2]).toMatchObject({ label: "Vào 14:00", sub: "Lan", state: null });

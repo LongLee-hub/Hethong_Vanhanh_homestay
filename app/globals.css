@@ -903,7 +903,7 @@ fieldset legend { margin-bottom: 8px; }
 .cg-ghead { background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .cg-gname { position: sticky; left: 0; z-index: 2; display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 10px; }
 .cg-gname b { font-size: .84rem; }
-.cg-slot { grid-row: 1; height: var(--row-h); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 25px 3px 3px; min-width: 0; display: flex; }
+.cg-slot { grid-row: 1; min-height: var(--row-h); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 25px 3px 3px; min-width: 0; display: flex; }
 .cg-slot[data-today] { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .cg-slot > a { display: flex; flex: 1; min-width: 0; text-decoration: none; color: inherit; border-radius: 6px; }
 .cg-slot > a:hover .cg-cell { box-shadow: 0 0 0 1.5px var(--ink); }
@@ -930,6 +930,19 @@ fieldset legend { margin-bottom: 8px; }
 .cg-bar.ch-agoda, .cg-sw.ch-agoda { background: var(--ch-agoda); }
 .cg-bar.hourly, .cg-sw.hourly { background-color: color-mix(in srgb, var(--accent) 25%, var(--surface)); background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, transparent) 0 3px, transparent 3px 6px); padding: 0; top: 6px; height: 13px; }
 :root[data-theme="dark"] .cg-bar:not(.hourly) { color: #06201d; }
+/* Ngày dọn: mỗi lượt một thẻ hai dòng "Ra 09:00 / Vào 14:00"; hai lượt thì xếp chồng, hàng tự cao lên */
+.cg-slot-turns { flex-direction: column; gap: 3px; }
+.cg-turn { display: grid; gap: 1px; padding: 3px 5px; border-radius: 6px; text-decoration: none; line-height: 1.1; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted); border-left: 3px solid var(--muted); min-width: 0; }
+.cg-turn b { font-size: .74rem; font-weight: 800; white-space: nowrap; }
+.cg-turn span { font-size: .68rem; font-weight: 600; white-space: nowrap; opacity: .9; }
+.cg-turn:hover { box-shadow: 0 0 0 1.5px var(--ink); }
+.cg-turn[data-tone="todo"] { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.cg-turn[data-tone="fc"] { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); }
+.cg-turn[data-tone="ok"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.cg-turn[data-tone="bad"] { background: var(--neg); color: #fff; border-color: var(--neg); }
+.cg-turn[data-tone="warn"] { background: var(--neg-soft); color: var(--neg); border-color: var(--neg); border-left-style: dashed; }
+.cg-turn[data-tone="soon"] { background: var(--surface); color: var(--ink); border: 1px dashed var(--muted); border-left: 3px dashed var(--muted); }
+.cg-turn[data-tone="soon"] span { color: var(--muted); }
 .cg-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--neg); border-radius: 1px; }
 /* Điện thoại: đầu trang gọn để lưới chiếm gần hết màn hình như app lịch đặt phòng; cơ sở và chú thích cuộn ngang một dòng. */
 @media (max-width: 640px) {
