@@ -2,7 +2,7 @@
 import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
-import { alerts, bookingNights, properties, reviews, rooms } from "../db/schema";
+import { alerts, bookingNights, bookings, properties, reviews, rooms } from "../db/schema";
 import { allowedPropertyIds, type SessionUser } from "../auth/access";
 import { isLowReview, reviewsInRange, SCORE_FIELDS, type ScoreField } from "../dayladau/reviews";
 import { notifyLark } from "./settings";
@@ -38,7 +38,28 @@ export interface RoomReviewRow {
   kpiPct: number | null;
   /** Số đơn có đêm ở trong tháng. */
   bookings: number;
+  /** Lượt khách đã trả phòng trong tháng (đơn không hủy), tính đến hôm nay nếu tháng đang chạy. */
+  stays: number;
+  /** Số đánh giá ÷ lượt trả phòng, theo %. null khi chưa có lượt trả phòng. */
+  reviewRate: number | null;
+  /** Điểm tổng thể tháng trước. */
+  prevOverall: number | null;
 }
+
+export type ReviewHealth = "BAD" | "WATCH" | "GOOD" | "NONE";
+/** Tiêu chí dưới mức này là cần chú ý: khách Airbnb coi dưới 4,7 là có vấn đề. */
+export const WEAK_SCORE = 4.7;
+
+/** Xếp loại phòng / cơ sở: có đánh giá dưới 4★ → cần xử lý; có tiêu chí trung bình dưới 4,7 → cần chú ý. */
+export function healthOf(st: ReviewStats): ReviewHealth {
+  if (!st.count) return "NONE";
+  if (st.low) return "BAD";
+  return CRITERIA.some((c) => { const v = st.avg[c]; return v !== null && v < WEAK_SCORE; }) ? "WATCH" : "GOOD";
+}
+export const HEALTH_LABEL: Record<ReviewHealth, string> = { BAD: "Cần xử lý", WATCH: "Cần chú ý", GOOD: "Tốt", NONE: "Chưa có đánh giá" };
+
+/** Tỷ lệ % với 1 chữ số thập phân; null khi mẫu số bằng 0. */
+export const ratePct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 1000) / 10 : null);
 
 const overallOf = (r: ReviewRow) => (Number(r.score) > 0 ? Number(r.score) : null);
 const valueOf = (r: ReviewRow, c: Criterion) => (c === "overall" ? overallOf(r) : r[c]);
@@ -76,7 +97,7 @@ export interface MonthlyReviewSummary {
   asOf: string;
   total: ReviewStats;
   prevTotal: ReviewStats;
-  byProperty: { propertyId: string; name: string; stats: ReviewStats; prevOverall: number | null; rooms: RoomReviewRow[]; revenue: number; revenueKpi: number | null; kpiPct: number | null; bookings: number }[];
+  byProperty: { propertyId: string; name: string; stats: ReviewStats; prevOverall: number | null; rooms: RoomReviewRow[]; revenue: number; revenueKpi: number | null; kpiPct: number | null; bookings: number; stays: number; reviewRate: number | null }[];
   items: ReviewItem[];
 }
 
@@ -85,7 +106,9 @@ export async function monthlyReviewSummary(db: DB, user: SessionUser, month: str
   const prev = D.prevMonth(month);
   const from = D.firstDay(month);
   const to = D.lastDay(month);
-  const [cur, before, props, rs, rev] = await Promise.all([
+  const inProgress = D.monthOf(today) === month;
+  const asOf = inProgress ? today : to;
+  const [cur, before, props, rs, rev, out] = await Promise.all([
     reviewsInRange(db, ids, from, to),
     reviewsInRange(db, ids, D.firstDay(prev), D.lastDay(prev)),
     ids.length ? db.select({ id: properties.id, name: properties.name }).from(properties).where(inArray(properties.id, ids)).orderBy(asc(properties.name)) : [],
@@ -103,25 +126,38 @@ export async function monthlyReviewSummary(db: DB, user: SessionUser, month: str
           .where(and(inArray(bookingNights.propertyId, ids), gte(bookingNights.nightDate, from), lte(bookingNights.nightDate, to)))
           .groupBy(bookingNights.roomId)
       : [],
+    ids.length
+      ? db
+          .select({ roomId: bookings.roomId, stays: sql<number>`COUNT(*)::int` })
+          .from(bookings)
+          .where(and(inArray(bookings.propertyId, ids), eq(bookings.status, "CONFIRMED"), gte(bookings.checkOut, from), lte(bookings.checkOut, asOf)))
+          .groupBy(bookings.roomId)
+      : [],
   ]);
   const revByRoom = new Map(rev.map((r) => [r.roomId, { revenue: Number(r.revenue), bookings: Number(r.bookings) }]));
+  const staysByRoom = new Map(out.map((r) => [r.roomId, Number(r.stays)]));
   const pct = (revenue: number, kpi: number | null) => (kpi ? Math.round((revenue / kpi) * 10000) / 100 : null);
   /** Phòng mở trong tháng, hoặc có đánh giá / doanh thu trong tháng (phòng vừa đóng vẫn hiện). */
   const roomsOf = (pid: string, mine: ReviewRow[]): RoomReviewRow[] => {
     const list = rs
       .filter((r) => r.propertyId === pid)
-      .filter((r) => (r.openedOn <= to && (!r.closedOn || r.closedOn >= from)) || revByRoom.has(r.id) || mine.some((v) => v.roomId === r.id))
+      .filter((r) => (r.openedOn <= to && (!r.closedOn || r.closedOn >= from)) || revByRoom.has(r.id) || staysByRoom.has(r.id) || mine.some((v) => v.roomId === r.id))
       .map((r) => {
         const m = revByRoom.get(r.id) ?? { revenue: 0, bookings: 0 };
         const kpi = r.kpi > 0 ? r.kpi : null;
-        return { roomId: r.id, roomName: r.name, stats: statsOf(mine.filter((v) => v.roomId === r.id)), revenue: m.revenue, revenueKpi: kpi, kpiPct: pct(m.revenue, kpi), bookings: m.bookings };
+        const stats = statsOf(mine.filter((v) => v.roomId === r.id));
+        const stays = staysByRoom.get(r.id) ?? 0;
+        return {
+          roomId: r.id, roomName: r.name, stats, revenue: m.revenue, revenueKpi: kpi, kpiPct: pct(m.revenue, kpi), bookings: m.bookings,
+          stays, reviewRate: ratePct(stats.count, stays), prevOverall: statsOf(before.filter((v) => v.roomId === r.id)).avg.overall,
+        };
       })
       .sort((a, b) => a.roomName.localeCompare(b.roomName, "vi", { numeric: true }));
     const known = new Set<string | null>(list.map((r) => r.roomId));
-    const out: RoomReviewRow[] = list;
+    const rows: RoomReviewRow[] = list;
     const orphan = mine.filter((v) => !v.roomId || !known.has(v.roomId));
-    if (orphan.length) out.push({ roomId: null, roomName: "Chưa gắn phòng", stats: statsOf(orphan), revenue: 0, revenueKpi: null, kpiPct: null, bookings: 0 });
-    return out;
+    if (orphan.length) rows.push({ roomId: null, roomName: "Chưa gắn phòng", stats: statsOf(orphan), revenue: 0, revenueKpi: null, kpiPct: null, bookings: 0, stays: 0, reviewRate: null, prevOverall: null });
+    return rows;
   };
   const roomName = Object.fromEntries(rs.map((r) => [r.id, r.name]));
   const propName = Object.fromEntries(props.map((p) => [p.id, p.name]));
@@ -133,12 +169,14 @@ export async function monthlyReviewSummary(db: DB, user: SessionUser, month: str
       const revenue = roomRows.reduce((s, r) => s + r.revenue, 0);
       const kpiSum = roomRows.reduce((s, r) => s + (r.revenueKpi ?? 0), 0);
       const revenueKpi = kpiSum > 0 ? kpiSum : null;
+      const stats = statsOf(mine);
+      const stays = roomRows.reduce((s, r) => s + r.stays, 0);
       return {
-        propertyId: p.id, name: p.name, stats: statsOf(mine), prevOverall: statsOf(before.filter((r) => r.propertyId === p.id)).avg.overall,
+        propertyId: p.id, name: p.name, stats, stays, reviewRate: ratePct(stats.count, stays), prevOverall: statsOf(before.filter((r) => r.propertyId === p.id)).avg.overall,
         rooms: roomRows, revenue, revenueKpi, kpiPct: pct(revenue, revenueKpi), bookings: roomRows.reduce((s, r) => s + r.bookings, 0),
       };
     })
-    .filter((p) => p.stats.count > 0 || p.prevOverall !== null || p.revenue > 0);
+    .filter((p) => p.stats.count > 0 || p.prevOverall !== null || p.revenue > 0 || p.stays > 0);
 
   const items: ReviewItem[] = cur
     .map((r) => ({
@@ -158,11 +196,10 @@ export async function monthlyReviewSummary(db: DB, user: SessionUser, month: str
     }))
     .sort((a, b) => b.reviewDate.localeCompare(a.reviewDate));
 
-  const inProgress = D.monthOf(today) === month;
   return {
     month,
     inProgress,
-    asOf: inProgress ? today : D.lastDay(month),
+    asOf,
     total: statsOf(cur),
     prevTotal: statsOf(before),
     byProperty,

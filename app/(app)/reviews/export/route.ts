@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { can } from "@/lib/auth/access";
 import { currentUser } from "@/lib/server";
 import { monthParam } from "@/lib/queries";
-import { CRITERIA, CRITERION_LABEL, monthlyReviewSummary } from "@/lib/services/reviews";
+import { CRITERIA, CRITERION_LABEL, HEALTH_LABEL, healthOf, monthlyReviewSummary, ratePct } from "@/lib/services/reviews";
 import { LOW_REVIEW_SCORE, SCORE_FIELDS } from "@/lib/dayladau/reviews";
 
 const SCORE = "0.00";
@@ -51,22 +51,32 @@ export async function GET(req: Request) {
 
   // ---- Sheet 2: Theo phòng ----
   const roomWs = wb.addWorksheet("Theo phòng", { views: [{ state: "frozen", ySplit: 1 }] });
-  const roomHead = roomWs.addRow(["Cơ sở", "Phòng", "Số đánh giá", "5★", "4★", `Dưới ${LOW_REVIEW_SCORE}★`, "Điểm TB", "Sạch sẽ", "Doanh thu", "KPI doanh thu", "% KPI", "Số đơn"]);
+  const roomCols: { header: string; width: number; fmt?: string }[] = [
+    { header: "Cơ sở", width: 20 }, { header: "Phòng", width: 16 }, { header: "Xếp loại", width: 16 },
+    { header: "Lượt trả phòng", width: 14 }, { header: "Số đánh giá", width: 11 }, { header: "Tỷ lệ đánh giá", width: 13, fmt: "0.0%" },
+    { header: "5★", width: 7 }, { header: "% 5★", width: 9, fmt: "0.0%" }, { header: "4★", width: 7 }, { header: `Dưới ${LOW_REVIEW_SCORE}★`, width: 10 },
+    ...CRITERIA.map((c) => ({ header: CRITERION_LABEL[c], width: 12, fmt: SCORE })),
+    { header: "Tổng thể tháng trước", width: 19, fmt: SCORE },
+    { header: "Doanh thu", width: 15, fmt: "#,##0" }, { header: "KPI doanh thu", width: 15, fmt: "#,##0" }, { header: "% KPI", width: 9, fmt: "0.00%" }, { header: "Số đơn", width: 9 },
+  ];
+  const roomHead = roomWs.addRow(roomCols.map((c) => c.header));
   roomHead.font = { bold: true };
   roomHead.eachCell((c) => { c.fill = HEAD_FILL; c.border = { bottom: { style: "thin" } }; });
-  [20, 14, 11, 7, 7, 10, 9, 9, 15, 15, 9, 9].forEach((w, i) => { roomWs.getColumn(i + 1).width = w; });
-  [7, 8].forEach((i) => { roomWs.getColumn(i).numFmt = SCORE; });
-  [9, 10].forEach((i) => { roomWs.getColumn(i).numFmt = "#,##0"; });
-  roomWs.getColumn(11).numFmt = "0.00%";
+  roomCols.forEach((c, i) => { roomWs.getColumn(i + 1).width = c.width; if (c.fmt) roomWs.getColumn(i + 1).numFmt = c.fmt; });
+  const frac = (n: number | null) => (n === null ? null : n / 100);
   for (const p of s.byProperty) {
     if (!p.rooms.length) continue;
-    const line = (name: string, st: typeof p.stats, rev: number, kpi: number | null, pct: number | null, bk: number) =>
-      roomWs.addRow([p.name, name, st.count, st.fiveStar, st.fourStar, st.low, st.avg.overall, st.avg.cleanliness, rev, kpi, pct === null ? null : pct / 100, bk]);
+    const line = (name: string, r: Pick<typeof p, "stats" | "stays" | "reviewRate" | "prevOverall" | "revenue" | "revenueKpi" | "kpiPct" | "bookings">) =>
+      roomWs.addRow([
+        p.name, name, HEALTH_LABEL[healthOf(r.stats)], r.stays, r.stats.count, frac(r.reviewRate),
+        r.stats.fiveStar, frac(ratePct(r.stats.fiveStar, r.stats.count)), r.stats.fourStar, r.stats.low,
+        ...CRITERIA.map((c) => r.stats.avg[c]), r.prevOverall, r.revenue, r.revenueKpi, frac(r.kpiPct), r.bookings,
+      ]);
     for (const r of p.rooms) {
-      const row = line(r.roomName, r.stats, r.revenue, r.revenueKpi, r.kpiPct, r.bookings);
-      if (r.stats.low) row.getCell(6).font = { bold: true, color: RED };
+      const row = line(r.roomName, r);
+      if (r.stats.low) row.getCell(10).font = { bold: true, color: RED };
     }
-    const t = line("Tổng", p.stats, p.revenue, p.revenueKpi, p.kpiPct, p.bookings);
+    const t = line("Tổng", p);
     t.font = { bold: true };
     t.eachCell((c) => { c.border = { top: { style: "thin" } }; });
   }

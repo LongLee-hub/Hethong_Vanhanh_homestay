@@ -9,7 +9,7 @@ import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
 import { mapDayladauReview, syncReviews, type RawReview } from "../lib/dayladau/reviews";
-import { monthlyReviewSummary, sendMonthlyReviewDigest, statsOf } from "../lib/services/reviews";
+import { healthOf, monthlyReviewSummary, sendMonthlyReviewDigest, statsOf } from "../lib/services/reviews";
 
 let db: DB;
 const admin: SessionUser = { id: "u-admin", name: "Admin", role: "ADMIN" };
@@ -150,6 +150,24 @@ describe("tổng hợp tháng", () => {
     expect(y).toMatchObject({ revenue: 1_000_000, kpiPct: 25, bookings: 1 });
     const item = s.items.find((i) => i.propertyId === "Y")!;
     expect(item.checkIn).toBe("2026-10-01");
+  });
+
+  it("chỉ số phòng: tỷ lệ đánh giá trên lượt đã trả phòng, bỏ đơn hủy và đơn chưa trả; xếp loại theo điểm", async () => {
+    const bk = { source: "MANUAL" as const, propertyId: "Y", roomId: "y1", channel: "Direct" };
+    await db.insert(schema.bookings).values([
+      { ...bk, id: "bk-out", checkIn: "2026-10-29", checkOut: "2026-10-30", status: "CONFIRMED" },
+      { ...bk, id: "bk-cx", checkIn: "2026-10-05", checkOut: "2026-10-06", status: "CANCELLED" },
+      { ...bk, id: "bk-later", checkIn: "2026-10-30", checkOut: "2026-10-31", status: "CONFIRMED" },
+    ]);
+    const s = await monthlyReviewSummary(db, admin, "2026-10", "2026-10-30");
+    const y = s.byProperty.find((p) => p.propertyId === "Y")!;
+    expect(y.rooms[0]).toMatchObject({ stays: 2, reviewRate: 50, prevOverall: null });
+    expect(y).toMatchObject({ stays: 2, reviewRate: 50 });
+    expect(healthOf(y.rooms[0].stats)).toBe("BAD");
+    expect(healthOf(s.byProperty.find((p) => p.propertyId === "X")!.stats)).toBe("GOOD");
+    expect(healthOf(statsOf([]))).toBe("NONE");
+    const mid = [{ score: "5", cleanliness: 4.5 }] as unknown as Parameters<typeof statsOf>[0];
+    expect(healthOf(statsOf(mid))).toBe("WATCH");
   });
 
   it("NĐT chỉ thấy đánh giá cơ sở của mình", async () => {
