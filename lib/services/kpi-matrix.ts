@@ -2,7 +2,7 @@
 import { and, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
-import { bookingNights, bookings, expenseCategories, expenses, facilityIssues, reviews } from "../db/schema";
+import { bookingNights, bookings, expenseCategories, expenses, facilityIssues, listingRanks, reviews, rooms } from "../db/schema";
 import { can, forbidden, type SessionUser } from "../auth/access";
 import { visibleProperties } from "../queries";
 import { cleaningOutcomes } from "./cleaning";
@@ -55,7 +55,7 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
   const empty = { month, ...per, scope, depts, properties: all.map((p) => ({ id: p.id, name: p.name })), kpis: pick([]), rows: [] as ReturnType<typeof propertyRow>[] };
   if (!ids.length || per.daysElapsed === 0) return empty;
 
-  const [nights, exps, revs, outcomes, orders, issueRows] = await Promise.all([
+  const [nights, exps, revs, outcomes, orders, issueRows, ranks] = await Promise.all([
     scope === "mine" ? [] : db.select({ propertyId: bookingNights.propertyId, netAmount: bookingNights.netAmount, kind: bookingNights.kind }).from(bookingNights)
       .where(and(inArray(bookingNights.propertyId, ids), gte(bookingNights.nightDate, per.from), lte(bookingNights.nightDate, per.to))),
     scope === "mine" ? [] : db.select({ propertyId: expenses.propertyId, amount: expenses.amount, category: expenseCategories.name }).from(expenses)
@@ -68,7 +68,11 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
       .where(and(inArray(bookings.propertyId, ids), or(and(gte(bookings.checkIn, per.from), lte(bookings.checkIn, per.to)), and(gte(bookings.checkIn, per.prevFrom), lte(bookings.checkIn, per.prevTo))))),
     // Sự cố báo từ đầu kỳ (cả báo sau kỳ để xét tái phát) và sự cố còn mở từ trước
     db.select().from(facilityIssues).where(and(inArray(facilityIssues.propertyId, ids), or(gte(facilityIssues.reportedAt, at(per.from, "00:00")), isNull(facilityIssues.resolvedAt)))),
+    scope !== "all" ? [] : db.select({ propertyId: rooms.propertyId, roomId: listingRanks.roomId, week: listingRanks.week, top: listingRanks.top }).from(listingRanks)
+      .innerJoin(rooms, eq(rooms.id, listingRanks.roomId))
+      .where(and(inArray(rooms.propertyId, ids), gte(listingRanks.week, D.addDays(per.from, -6)), lte(listingRanks.week, per.to))),
   ]);
+  const rankWeek = ranks.reduce((m, r) => (r.week > m ? r.week : m), "");
   const recurred = markRecurred(issueRows);
   const start = at(per.from, "00:00");
   const end = at(D.addDays(per.to, 1), "00:00");
@@ -98,6 +102,7 @@ export async function kpiMatrix(db: DB, user: SessionUser, month: string, opts: 
       hourlyOrders: hourly(cur),
       hourlyOrdersPrev: hourly(prev),
       issues,
+      listings: { checked: ranks.filter((r) => r.propertyId === p.id && r.week === rankWeek).length, top: ranks.filter((r) => r.propertyId === p.id && r.week === rankWeek && r.top).length },
     };
   });
   return {

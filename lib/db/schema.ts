@@ -546,6 +546,9 @@ export const attendance = pgTable(
     checkOutAccuracyM: integer("check_out_accuracy_m"),
     checkOutAddress: text("check_out_address"),
     note: text("note"),
+    /** Giám sát buồng phòng đã xem ảnh vào ca và xác nhận. */
+    checkedAt: ts("checked_at"),
+    checkedById: text("checked_by_id"),
   },
   (t) => [uniqueIndex("attendance_user_date_shift").on(t.userId, t.date, t.shift)],
 );
@@ -882,6 +885,19 @@ export const maintenanceTickets = pgTable(
     expenseId: text("expense_id"),
   },
   (t) => [index("maintenance_tickets_prop_open").on(t.propertyId, t.completedAt)],
+);
+
+/** Listing có nằm ở trang 1 kết quả tìm kiếm không, giám sát tự kiểm mỗi tuần (KPI 4). week: thứ Hai của tuần. */
+export const listingRanks = pgTable(
+  "listing_ranks",
+  {
+    roomId: text("room_id").notNull().references(() => rooms.id, { onDelete: "cascade" }),
+    week: day("week").notNull(),
+    top: boolean("top").notNull(),
+    checkedById: text("checked_by_id").notNull(),
+    checkedAt: ts("checked_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.week] })],
 );
 
 /** CSKH phân loại đơn hủy: khách hủy hay chủ nhà hủy (KPI 16). */

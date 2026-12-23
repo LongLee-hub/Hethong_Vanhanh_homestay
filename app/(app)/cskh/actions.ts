@@ -11,5 +11,6 @@ export async function resolveReviewAction(_: State, f: FormData): Promise<State>
   const r = await action(() => resolveReview(getDb(), user, String(f.get("id") ?? ""), String(f.get("note") ?? "")));
   revalidatePath("/cskh");
   revalidatePath("/tasks");
+  revalidatePath("/giam-sat", "layout");
   return r;
 }

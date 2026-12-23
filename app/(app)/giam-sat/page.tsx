@@ -8,6 +8,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { hmVN, roomShort } from "@/lib/services/cleaning";
 import { canSupervise, supervisorHome, type QueueItem } from "@/lib/services/supervisor";
+import { SHIFT_CHECK_HOUR, shiftCheck } from "@/lib/services/supervisor-desk";
 import { INCIDENT_CATEGORY, INCIDENT_TARGET_MIN, ROOM_CHANGE_MIN } from "@/lib/services/work-reports";
 import { resolveIncidentAction } from "../bao-cao-cong-viec/actions";
 import { leftText, SplitBar } from "./parts";
@@ -33,7 +34,8 @@ export default async function SupervisorHome() {
   if (!canSupervise(user)) return <NoAccess />;
   const now = new Date();
   const today = D.todayVN(now);
-  const h = await supervisorHome(getDb(), user, now);
+  const [h, sc] = await Promise.all([supervisorHome(getDb(), user, now), shiftCheck(getDb(), user, now)]);
+  const shiftOk = !sc.empty.length && !sc.unchecked;
   const t = h.totals;
   if (!h.properties.length) return <><div className="topbar"><h1>Việc của tôi</h1></div><div className="empty">Bạn chưa được giao cơ sở nào. Nhờ Admin giao cơ sở ở trang Tài khoản.</div></>;
   return (
@@ -50,6 +52,18 @@ export default async function SupervisorHome() {
           <ul className="gs-legend small muted"><li data-k="wait">{t.waiting} chờ nghiệm thu</li><li data-k="doing">{t.doing} đang dọn</li><li data-k="todo">{t.todo} chưa dọn</li></ul>
         </div>
       </div>
+
+      <Link className="gs-shift" href="/giam-sat/vao-ca" data-tone={shiftOk ? "ok" : sc.afterHour ? "warn" : undefined}>
+        <span className="gs-shift-main">
+          <b>Vào ca: {sc.covered} trên {sc.properties.length} cơ sở có người</b>
+          <span className="small">{shiftOk ? `Đã kiểm ảnh đủ ${sc.people} người` : [
+            !sc.afterHour ? `Kiểm lúc ${SHIFT_CHECK_HOUR}:00` : "",
+            sc.empty.length ? `Chưa ai vào ca: ${sc.empty.slice(0, 4).map((p) => p.name).join(", ")}${sc.empty.length > 4 ? ` và ${sc.empty.length - 4} cơ sở khác` : ""}` : "",
+            sc.unchecked ? `${sc.unchecked} người chờ kiểm ảnh` : "",
+          ].filter(Boolean).join(". ")}</span>
+        </span>
+        <span className="gs-shift-do">{shiftOk ? "Xem" : "Kiểm tra"}</span>
+      </Link>
 
       {h.incidents.map((i) => (
         <section key={i.id} className="gs-incident" data-bad={i.minutes > INCIDENT_TARGET_MIN || undefined}>

@@ -1192,3 +1192,33 @@ details[open] > .ck-review .ck-quote { display: none; }
 .duty-cols { margin-bottom: 24px; }
 @media (min-width: 1000px) { .duty-cols { grid-template-areas: none; grid-template-rows: none; } .duty-cols > .ck-side { grid-area: auto; } }
 @media (max-width: 480px) { .duty:has(.pill) { flex-direction: column; align-items: stretch; } .duty:has(.pill) .duty-act { justify-items: start; } }
+/* Giám sát: vào ca, sự cố, chăm sóc listing */
+.gs-shift { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.gs-shift[data-tone="warn"] { background: var(--warn-soft); border-color: transparent; }
+.gs-shift-main { flex: 1; min-width: 0; display: grid; } .gs-shift-do { flex: none; font-weight: 600; font-size: .92rem; color: var(--accent); }
+.gs-shifts { list-style: none; margin: 0; padding: 0 20px; }
+.gs-shifts > li { padding: 16px 0; display: grid; gap: 10px; } .gs-shifts > li + li { border-top: 1px solid var(--line); } .gs-shifts p { margin: 0; }
+.gs-shift-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .gs-shift-head h2 { font-size: 1.05rem; margin: 0; }
+.gs-entry { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: start; overflow-wrap: anywhere; }
+.gs-entry img, .gs-nophoto { width: 88px; height: 88px; aspect-ratio: auto; object-fit: cover; border-radius: 8px; background: var(--surface-2); display: block; }
+.gs-nophoto { display: grid; font-size: .8rem; color: var(--neg); }
+.gs-absent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; } .gs-absent .btn, .gs-confirm .btn { min-height: 44px; }
+.gs-confirm { margin-top: 16px; } .gs-confirm > form { flex: 1 1 100%; } .gs-confirm .row, .gs-confirm .btn { width: 100%; justify-content: center; }
+.gs-pick { display: flex; align-items: flex-end; gap: 8px; } .gs-pick .field { flex: 1; min-width: 0; margin: 0; } .gs-pick .btn { min-height: 48px; } .gs-pick > .full { flex: none; }
+.gs-cases { padding: 0; overflow: hidden; } .gs-cases > header { padding: 16px 20px 12px; margin: 0; align-items: baseline; }
+.gs-cases ul { list-style: none; margin: 0; padding: 0; } .gs-cases li { border-top: 1px solid var(--line); }
+.gs-case > summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 20px; cursor: pointer; list-style: none; }
+.gs-case > summary::-webkit-details-marker { display: none; }
+.gs-case > summary .pill { flex: 0 1 auto; max-width: 45%; white-space: normal; text-align: center; }
+.gs-case-main { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.gs-case-do { padding: 0 20px 16px; display: grid; gap: 12px; } .gs-done { display: grid; gap: 10px; }
+.gs-note { padding: 14px 20px; display: grid; gap: 2px; } .gs-note p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.gs-listings { list-style: none; margin: 0; padding: 0 20px; } .gs-listings > li { padding: 14px 0; display: grid; gap: 6px; } .gs-listings > li + li { border-top: 1px solid var(--line); } .gs-listings p { margin: 0; }
+.gs-signs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; color: var(--muted); }
+.gs-signs [data-bad] { color: var(--neg); font-weight: 600; }
+.gs-rank-form { display: grid; } .gs-rank-form fieldset { border: 0; margin: 0; padding: 8px 0; min-width: 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.gs-rank-form legend { float: left; flex: 1; padding: 0; font-weight: 600; } .gs-rank-form legend .small { font-weight: 400; display: block; }
+.gs-rank-form .chip { position: relative; min-height: 44px; display: inline-flex; align-items: center; }
+.gs-rank-form .chip:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; } .gs-rank-form .chip:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.gs-rank-form > .row { padding-top: 12px; border-top: 1px solid var(--line); } .gs-rank-form .btn { min-height: 44px; }
+@media (max-width: 860px) { .gs-shifts, .gs-listings { padding-inline: 16px; } .gs-cases > header, .gs-case > summary, .gs-note { padding-inline: 16px; } .gs-case-do { padding-inline: 16px; } }

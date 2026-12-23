@@ -56,6 +56,8 @@ export interface PropertySnap {
   /** Đơn thuê giờ của cùng số ngày đầu tháng trước. */
   hourlyOrdersPrev: number;
   issues: IssueSnap[];
+  /** Listing giám sát đã kiểm thứ hạng ở tuần gần nhất trong kỳ, và số listing nằm ở trang 1. */
+  listings?: { checked: number; top: number };
 }
 
 export interface MatrixKpi {
@@ -182,10 +184,13 @@ export function buildKpiMatrix(opts: { props: PropertySnap[]; daysElapsed: numbe
     source: "Đối soát trực tiếp với chủ đầu tư", action: "Họp đối soát, điều chỉnh cơ chế chia dòng tiền và vận hành.",
     ...none("Đánh giá bằng buổi đối soát, chưa ghi trong app"),
   });
+  const ranked = props.reduce((n, p) => n + (p.listings?.checked ?? 0), 0);
+  const top = props.reduce((n, p) => n + (p.listings?.top ?? 0), 0);
   add({
     dept: "bgd", tier: "PI", name: "Listing đạt top hiển thị", target: "≥ 80% listing ở trang 1", frequency: "Tuần",
-    source: "Trang quản trị Dayladau, Airbnb", action: "Tối ưu ảnh, tiêu đề, giá giờ và điểm dịch vụ của listing.",
-    ...none("Dayladau chưa trả thứ hạng listing qua API"),
+    source: "Giám sát ghi mỗi tuần ở Chăm sóc listing", action: "Tối ưu ảnh, tiêu đề, giá giờ và điểm dịch vụ của listing.",
+    ...(ranked ? { status: higher((top / ranked) * 100, 80, 60), value: pct((top / ranked) * 100), detail: `${top}/${ranked} listing đã kiểm nằm ở trang 1`, bar: { fill: (top / ranked) * 100, mark: 80 } }
+      : none("Giám sát chưa ghi thứ hạng listing trong kỳ")),
   });
   add({
     dept: "bgd", tier: "WIN", name: "Listing bị phạt hoặc bị ẩn", target: "0 listing", frequency: "Hằng ngày",

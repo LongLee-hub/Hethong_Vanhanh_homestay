@@ -14,7 +14,7 @@ const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
   ACCOUNTANT: ["/", "/bookings", "/expenses", "/settlements"],
   INVESTOR: ["/", "/bookings", "/settlements", "/reports"],
   MANAGER: ["/daily-report", "/bao-cao-cong-viec/tong-quan", "/tasks", "/kpi"],
-  SUPERVISOR: ["/giam-sat", "/giam-sat/co-so", "/giam-sat/cuoi-ca"],
+  SUPERVISOR: ["/giam-sat", "/giam-sat/su-co", "/giam-sat/co-so", "/giam-sat/cuoi-ca"],
   CSKH: CSKH_NAV,
   CLEANER: ["/don-dep", "/bao-cao-cong-viec", "/attendance", "/kpi"],
   TECH: ["/bao-cao-cong-viec", "/attendance", "/kpi", "/reviews"],
@@ -31,7 +31,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const nav = [
     ["/cskh", "Trang chính", cskh],
     ["/giam-sat", "Việc của tôi", supervisor],
+    ["/giam-sat/su-co", "Sự cố", supervisor],
     ["/giam-sat/co-so", "Cơ sở", supervisor],
+    ["/giam-sat/listing", "Chăm sóc listing", supervisor],
     ["/giam-sat/cuoi-ca", "Báo cáo cuối ca", supervisor],
     ["/", "Tổng quan", user.role !== "HOUSEKEEPER" && !isManager],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
@@ -43,15 +45,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/settlements", "Quyết toán", can(user, "viewFee")],
     ["/payouts", "Payout", can(user, "viewFee")],
     ["/reports", "Báo cáo NĐT", can(user, "viewFee")],
-    ["/reviews", "Đánh giá", can(user, "viewReviews")],
+    ["/reviews", "Đánh giá", can(user, "viewReviews") && !supervisor],
     ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
     ["/bao-cao-cong-viec", "Báo cáo công việc", (can(user, "workTask") || can(user, "assignTask")) && !supervisor],
     ["/bao-cao-cong-viec/tong-quan", "KPI theo vị trí", can(user, "assignTask")],
-    ["/daily-report", "Daily report", can(user, "assignTask")],
+    // Giám sát: tab Sự cố thay Đánh giá và Daily report, tab Chăm sóc listing thay Quy tắc giá
+    ["/daily-report", "Daily report", can(user, "assignTask") && !supervisor],
     // Quản lý nhập quy tắc giá; giám sát và CSKH (trực hotline) xem việc cần tăng giá OTA và phòng trống sát giờ
-    ["/gia", "Quy tắc giá", canViewPricing(user)],
+    ["/gia", "Quy tắc giá", canViewPricing(user) && !supervisor],
     // Buồng phòng làm việc ở tab Dọn phòng; tab Công việc chỉ còn cho quản lý/kế toán/admin (giao việc, xử lý đánh giá)
     ["/tasks", "Công việc", can(user, "workTask") && user.role !== "HOUSEKEEPER"],
     ["/attendance", "Chấm công", can(user, "clock") || can(user, "viewAllAttendance")],

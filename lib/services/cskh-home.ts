@@ -18,6 +18,9 @@ export const LATE_KEEP_MIN = 60;
 
 export const canViewCskhHome = (u: SessionUser) => u.role === "ADMIN" || isCskh(u);
 
+/** Xử lý đánh giá thấp: CSKH, và quản lý / giám sát ở tab Sự cố. */
+const canHandleReviews = (u: SessionUser) => canViewCskhHome(u) || u.role === "MANAGER";
+
 export interface RoomReadiness { ready: boolean; label: string; tone: "ok" | "fc" | "warn" | "bad" | "" }
 
 export interface FlowRow {
@@ -97,7 +100,7 @@ export interface OpenReview {
 
 /** Việc "Xử lý đánh giá" chưa xong ở các cơ sở được xem, mới nhất trước. */
 export async function openReviews(db: DB, user: SessionUser, propertyIds: string[], now = new Date()): Promise<OpenReview[]> {
-  if (!canViewCskhHome(user)) throw forbidden();
+  if (!canHandleReviews(user)) throw forbidden();
   const allowed = await allowedPropertyIds(db, user);
   const ids = propertyIds.filter((id) => allowed.includes(id));
   if (!ids.length) return [];
@@ -119,9 +122,9 @@ export async function openReviews(db: DB, user: SessionUser, propertyIds: string
   }));
 }
 
-/** CSKH đóng việc xử lý đánh giá: bắt buộc ghi cách xử lý, lưu vào mô tả việc để quản lý xem lại ở mục Công việc. */
+/** Đóng việc xử lý đánh giá: bắt buộc ghi cách xử lý, lưu vào mô tả việc để quản lý xem lại ở mục Công việc. */
 export async function resolveReview(db: DB, user: SessionUser, taskId: string, note: string, now = new Date()) {
-  if (!canViewCskhHome(user)) throw forbidden();
+  if (!canHandleReviews(user)) throw forbidden();
   const text = note.trim().slice(0, 1000);
   if (!text) throw badRequest("Ghi ngắn gọn đã xử lý thế nào");
   const t = await loadTaskForWork(db, user, taskId);
