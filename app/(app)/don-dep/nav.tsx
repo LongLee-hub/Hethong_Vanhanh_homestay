@@ -4,9 +4,13 @@ import Link from "next/link";
 // manage: Admin / Quản lý thấy thêm mục sửa checklist.
 export type CleanNavKey = "overview" | "rooms" | "calendar" | "issues" | "checklist";
 
-export function CleanNav({ current, p, manage }: { current: CleanNavKey; p?: string; manage?: boolean }) {
+// cskh: chỉ xem tình trạng phòng và lịch ra vào của mọi cơ sở.
+export function CleanNav({ current, p, manage, cskh }: { current: CleanNavKey; p?: string; manage?: boolean; cskh?: boolean }) {
   const q = p ? `?p=${p}` : "";
-  const items: [CleanNavKey, string, string][] = [
+  const items: [CleanNavKey, string, string][] = cskh ? [
+    ["overview", "Phòng hôm nay", "/don-dep"],
+    ["calendar", "Lịch ra vào", "/don-dep/lich"],
+  ] : [
     ["overview", "Tổng quan", `/don-dep${q}`],
     ["rooms", "Dọn phòng", `/don-dep/phong${q}`],
     ["calendar", "Lịch ra vào", `/don-dep/lich${q}`],

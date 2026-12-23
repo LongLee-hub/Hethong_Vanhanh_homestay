@@ -8,7 +8,7 @@ import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
 import { homeOf } from "../lib/auth/kinds";
-import { canViewCskhHome, flowEnd, guestFlow, openReviews, resolveReview } from "../lib/services/cskh-home";
+import { canViewCskhHome, cleanGroup, cskhCleaning, flowEnd, guestFlow, openReviews, resolveReview } from "../lib/services/cskh-home";
 import { guestsToCall } from "../lib/services/guest-returns";
 
 const at = (s: string) => new Date(`${s}:00+07:00`);
@@ -111,5 +111,14 @@ describe("trang chính CSKH", () => {
     expect(c.rows[0]).toMatchObject({ name: "Lan", visits: 3, phone: { tel: "+84912345678" } });
     expect((await guestsToCall(db, cskh, "B", 5, NOW)).total).toBe(0);
     await expect(guestsToCall(db, mgr, null, 5, NOW)).rejects.toThrow();
+  });
+
+  it("tab Dọn dẹp: mọi cơ sở được giao, tách phòng đã dọn, chưa dọn và khách chưa trả", async () => {
+    const list = await cskhCleaning(db, cskh, [{ id: "A", name: "Vạn Phúc" }, { id: "B", name: "Đỗ Quang" }], NOW);
+    expect(list.map((p) => p.id)).toEqual(["A"]);
+    expect(list[0].tiles.map((x) => [x.roomName, x.group])).toEqual([["A2", "todo"], ["A1", "done"], ["A3", "staying"]]);
+    expect(list[0].count).toEqual({ done: 1, todo: 1, staying: 1, missed: 0 });
+    expect(cleanGroup({ state: "doing", checkoutAt: at("2026-12-23T16:00") }, NOW)).toBe("todo"); // khách ra sớm, đang dọn
+    await expect(cskhCleaning(db, mgr, [{ id: "A", name: "" }], NOW)).rejects.toThrow();
   });
 });

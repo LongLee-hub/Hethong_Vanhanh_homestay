@@ -15,7 +15,7 @@ const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
   INVESTOR: ["/", "/bookings", "/settlements", "/reports"],
   MANAGER: ["/daily-report", "/bao-cao-cong-viec/tong-quan", "/tasks", "/kpi"],
   SUPERVISOR: ["/giam-sat", "/giam-sat/su-co", "/giam-sat/co-so", "/giam-sat/cuoi-ca"],
-  CSKH: CSKH_NAV,
+  CSKH: CSKH_NAV.slice(0, 4),
   CLEANER: ["/don-dep", "/bao-cao-cong-viec", "/attendance", "/kpi"],
   TECH: ["/bao-cao-cong-viec", "/attendance", "/kpi", "/reviews"],
 };
@@ -62,6 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/dayladau", "Kết nối Dayladau", can(user, "admin")],
     ["/users", "Tài khoản", can(user, "admin")],
   ].filter((x) => x[2] && (!cskh || CSKH_NAV.includes(x[0] as string))).map(([href, label]) => [href, label]) as [string, string][];
+  if (cskh) nav.sort((a, b) => CSKH_NAV.indexOf(a[0]) - CSKH_NAV.indexOf(b[0]));
   return (
     <div className="app">
       <header className="topnav">

@@ -9,6 +9,7 @@ import { CleanGrid } from "@/components/CleanGrid";
 import { requireUser } from "@/lib/server";
 import { hmVN, dayVN, myShiftsToday, roomGrid, roomSchedule, STATE_LABEL, workablePropertyIds, type CleanTurn, type RoomSchedule, type ScheduleStay } from "@/lib/services/cleaning";
 import { gridRow } from "@/lib/services/cleaning-grid";
+import { isCskh } from "@/lib/auth/kinds";
 import { CleanNav } from "../nav";
 
 // Lịch ra vào cho buồng phòng, hai kiểu xem:
@@ -83,7 +84,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
           </nav>
         </div>
       </div>
-      <CleanNav current="calendar" p={only ?? pid} manage={manage} />
+      <CleanNav current="calendar" p={only ?? pid} manage={manage} cskh={isCskh(user)} />
       {props.length > 1 && (
         <nav className="chips clean-props cg-props" aria-label="Chọn cơ sở">
           <Link className="chip" aria-pressed={!only} href={link({ c: null })}>Tất cả cơ sở</Link>
@@ -122,7 +123,7 @@ async function DayPage({ user, props, pid, day, today, now, manage }: {
           </nav>
         </div>
       </div>
-      <CleanNav current="calendar" p={pid} manage={manage} />
+      <CleanNav current="calendar" p={pid} manage={manage} cskh={isCskh(user)} />
       {props.length > 1 && (
         <nav className="chips clean-props" aria-label="Chọn cơ sở">
           {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === pid} href={link({ p: p.id })}>{p.name}</Link>)}

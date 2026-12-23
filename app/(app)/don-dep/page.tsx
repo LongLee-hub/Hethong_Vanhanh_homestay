@@ -13,6 +13,8 @@ import { requireUser } from "@/lib/server";
 import { cleaningBoard, dayVN, hmVN, myShiftsToday, roomShort, STATE_LABEL, workablePropertyIds, type BoardRoom } from "@/lib/services/cleaning";
 import { areaChecksFor, AREA_STATE_LABEL, type AreaCheckView } from "@/lib/services/area-checks";
 import { myNotifications, vapidPublicKey } from "@/lib/services/notify";
+import { isCskh } from "@/lib/auth/kinds";
+import { CskhCleaning } from "./cskh-view";
 import { CleanNav } from "./nav";
 import { UrgentRooms } from "./urgent";
 import { markReadAction, testPushAction } from "./actions";
@@ -58,6 +60,7 @@ export default async function CleaningOverview({ searchParams }: { searchParams:
   const sp = await searchParams;
   const db = getDb();
   const today = D.todayVN();
+  if (isCskh(user) || (user.role === "ADMIN" && sp.v === "cskh")) return <CskhCleaning db={db} user={user} sp={sp} />;
   const manage = can(user, "assignTask");
   const [shifts, workable] = await Promise.all([myShiftsToday(db, user, today), workablePropertyIds(db, user, today)]);
   const props = workable.length ? await db.select({ id: properties.id, name: properties.name }).from(properties).where(inArray(properties.id, workable)).orderBy(asc(properties.name)) : [];

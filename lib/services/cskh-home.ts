@@ -5,7 +5,7 @@ import type { DB } from "../db";
 import { properties, rooms, tasks } from "../db/schema";
 import { allowedPropertyIds, badRequest, forbidden, type SessionUser } from "../auth/access";
 import { isCskh } from "../auth/kinds";
-import { dayVN, hmVN, roomGrid, type RoomSchedule, type ScheduleStay } from "./cleaning";
+import { boardFor, dayVN, hmVN, roomGrid, type CleanState, type RoomSchedule, type ScheduleStay } from "./cleaning";
 import { loadTaskForWork, setTaskStatus } from "./tasks";
 import { CSKH_DAY_END_H, CSKH_DAY_START_H, isCskhDayShift } from "./work-reports";
 
@@ -133,4 +133,39 @@ export async function resolveReview(db: DB, user: SessionUser, taskId: string, n
   await setTaskStatus(db, user, taskId, "DONE");
   const line = `Đã xử lý (${user.name}, ${hmVN(now)} ${D.formatDateVN(dayVN(now))}): ${text}`;
   await db.update(tasks).set({ description: [t.description, line].filter(Boolean).join("\n") }).where(eq(tasks.id, taskId));
+}
+
+// ---------- Tab Dọn dẹp của CSKH: tình trạng dọn hôm nay của mọi cơ sở ----------
+
+/** done: đã dọn. todo: khách đã trả, chưa dọn xong. staying: khách chưa tới giờ trả. missed: khách mới đã vào mà lượt dọn trước không ai bấm xong. */
+export type CleanGroup = "done" | "todo" | "staying" | "missed";
+export interface CleanTile { taskId: string; roomName: string; group: CleanGroup; state: CleanState; doneAt: Date | null; outAt: Date | null; nextAt: Date | null }
+export interface CleanProperty { id: string; name: string; tiles: CleanTile[]; count: Record<CleanGroup, number> }
+
+export function cleanGroup(r: { state: CleanState; checkoutAt: Date | null }, now: Date): CleanGroup {
+  if (r.state === "done" || r.state === "missed") return r.state;
+  return r.state !== "doing" && r.checkoutAt && r.checkoutAt > now ? "staying" : "todo";
+}
+
+const GROUP_ORDER: Record<CleanGroup, number> = { todo: 0, done: 1, staying: 2, missed: 3 };
+
+export async function cskhCleaning(db: DB, user: SessionUser, props: { id: string; name: string }[], now = new Date()): Promise<CleanProperty[]> {
+  if (!canViewCskhHome(user)) throw forbidden();
+  const allowed = await allowedPropertyIds(db, user);
+  const mine = props.filter((p) => allowed.includes(p.id));
+  if (!mine.length) return [];
+  const board = await boardFor(db, mine.map((p) => p.id), D.todayVN(now), now);
+  return mine.map((p) => {
+    const count = { done: 0, todo: 0, staying: 0, missed: 0 };
+    const tiles = (board.get(p.id) ?? []).map((r): CleanTile => {
+      const group = cleanGroup(r, now);
+      count[group]++;
+      return { taskId: r.taskId, roomName: r.roomName, group, state: r.state, doneAt: r.completedAt, outAt: r.checkoutAt, nextAt: r.nextCheckInAt };
+    });
+    // Phòng chưa dọn lên đầu, khách sắp vào trước nhất
+    tiles.sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group]
+      || (a.group === "todo" ? (a.nextAt?.getTime() ?? Infinity) - (b.nextAt?.getTime() ?? Infinity) || 0 : 0)
+      || a.roomName.localeCompare(b.roomName, "vi", { numeric: true }));
+    return { ...p, tiles, count };
+  });
 }

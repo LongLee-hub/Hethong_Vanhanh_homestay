@@ -48,8 +48,8 @@ export const isSupervisor = (u: { role: Role; position?: string | null }) => u.r
 export const homeOf = (u: { role: Role; position?: string | null }) =>
   u.role === "HOUSEKEEPER" ? "/don-dep" : isCskh(u) ? "/cskh" : isSupervisor(u) ? "/giam-sat" : u.role === "MANAGER" ? "/daily-report" : "/";
 
-/** Menu của CSKH chỉ có các mục này (anh Long chốt 23/12/2026). Trang khác vẫn mở được khi bấm link từ trang chính. */
-export const CSKH_NAV = ["/cskh", "/tasks", "/kpi", "/attendance"];
+/** Menu của CSKH chỉ có các mục này, theo thứ tự này; 4 mục đầu nằm ở thanh dưới điện thoại (anh Long chốt 23/12/2026). Trang khác vẫn mở được khi bấm link từ trang chính. */
+export const CSKH_NAV = ["/cskh", "/don-dep", "/tasks", "/attendance", "/kpi"];
 
 /** Vị trí làm việc ở Báo cáo công việc. Admin chỉ có vị trí khi tự đặt để thử. */
 export function workPosition(role: Role, position: string | null | undefined): Position | null {
