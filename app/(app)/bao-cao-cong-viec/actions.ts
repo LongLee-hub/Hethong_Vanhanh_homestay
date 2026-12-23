@@ -38,6 +38,7 @@ async function run(fn: () => Promise<unknown>): Promise<State> {
   const r = await action(async () => { await fn(); });
   revalidatePath("/bao-cao-cong-viec", "layout");
   revalidatePath("/cskh");
+  revalidatePath("/tasks");
   revalidatePath("/giam-sat", "layout");
   return r;
 }

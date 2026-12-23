@@ -281,6 +281,13 @@
       "when": 1797379200000,
       "tag": "0038_booking_guest_id",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798041600000,
+      "tag": "0039_pricing_slot_done",
+      "breakpoints": true
     }
   ]
 }

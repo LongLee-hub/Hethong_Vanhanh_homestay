@@ -932,3 +932,16 @@ export const pricingRules = pgTable(
   },
   (t) => [index("pricing_rules_kind_start").on(t.kind, t.startOn)],
 );
+
+/** Hotline đã giảm giá trên OTA cho phòng trống sát giờ của một cơ sở trong một ngày (tab Công việc của CSKH). */
+export const pricingSlotDone = pgTable(
+  "pricing_slot_done",
+  {
+    ruleId: text("rule_id").notNull().references(() => pricingRules.id, { onDelete: "cascade" }),
+    propertyId: text("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+    date: day("date").notNull(),
+    doneBy: text("done_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    doneAt: ts("done_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.propertyId, t.date] })],
+);

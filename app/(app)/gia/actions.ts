@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { action, requireUser } from "@/lib/server";
 import {
-  createPricingRule, deletePricingRule, markOtaDone, setPricingRuleActive, updatePricingRule, type PricingRuleInput,
+  createPricingRule, deletePricingRule, markOtaDone, markSlotDone, setPricingRuleActive, updatePricingRule, type PricingRuleInput,
 } from "@/lib/services/pricing";
 import type { PricingKind } from "@/lib/domain/pricing";
 
@@ -43,6 +43,8 @@ function readRule(f: FormData): PricingRuleInput {
 async function run(fn: () => Promise<unknown>, info: string): Promise<State> {
   const r = await action(fn);
   revalidatePath("/gia");
+  revalidatePath("/tasks");
+  revalidatePath("/cskh");
   return r.ok ? { ok: true, info } : r;
 }
 
@@ -71,4 +73,10 @@ export async function otaDoneAction(_: State, f: FormData): Promise<State> {
   const user = await requireUser();
   const done = s(f, "done") !== "0";
   return run(() => markOtaDone(getDb(), user, s(f, "id"), done), done ? "Đã ghi nhận" : "Đã bỏ xác nhận");
+}
+
+export async function slotDoneAction(_: State, f: FormData): Promise<State> {
+  const user = await requireUser();
+  const done = s(f, "done") !== "0";
+  return run(() => markSlotDone(getDb(), user, s(f, "id"), s(f, "date"), f.getAll("propertyId").map(String), done), done ? "Đã ghi nhận" : "Đã bỏ xác nhận");
 }

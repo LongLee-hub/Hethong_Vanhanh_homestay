@@ -1171,3 +1171,22 @@ details[open] > .ck-review .ck-quote { display: none; }
   .gs-result { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   .gs-result .btn { flex: 1 1 160px; justify-content: center; }
 }
+
+/* Tab Công việc của CSKH: đổi giá OTA và sự cố trong ca */
+.ck-price { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; padding: 14px 20px; border-radius: var(--r); background: var(--warn-soft); color: var(--warn); text-decoration: none; }
+.ck-price span { text-decoration: underline; text-underline-offset: 3px; }
+.duty-slot + .duty-slot { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+.duty-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 4px; }
+.duty-head p { margin: 4px 0 0; }
+.duty-list { list-style: none; margin: 0; padding: 0; }
+.duty { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px 0; }
+.duty + .duty { border-top: 1px solid var(--line); }
+.duty-main { min-width: 0; flex: 1; display: grid; gap: 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.duty-main p { margin: 0; }
+.duty-main span { font-size: .86rem; color: var(--muted); }
+.duty-act { flex: none; display: grid; gap: 8px; justify-items: end; }
+.duty-act .btn { min-height: 44px; }
+.duty-act form > .row { justify-content: flex-end; }
+.duty-cols { margin-bottom: 24px; }
+@media (min-width: 1000px) { .duty-cols { grid-template-areas: none; grid-template-rows: none; } .duty-cols > .ck-side { grid-area: auto; } }
+@media (max-width: 480px) { .duty:has(.pill) { flex-direction: column; align-items: stretch; } .duty:has(.pill) .duty-act { justify-items: start; } }
