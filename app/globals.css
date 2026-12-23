@@ -983,3 +983,65 @@ fieldset legend { margin-bottom: 8px; }
 .od-table th .gr-sort { color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .od-table td .gr-narrow { display: none; }
 @media (max-width: 600px) { .od-table .gr-wide { display: none; } .od-table td .gr-narrow { display: block; } }
+
+/* Trang chính CSKH (/cskh): hàng đợi việc trên cùng, khách theo giờ bên trái, việc cần xử lý bên phải */
+.ck-queue { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.ck-queue a { display: flex; align-items: center; gap: 12px; padding: 16px 20px; color: var(--ink); text-decoration: none; line-height: 1.3; min-width: 0; }
+.ck-queue a + a { border-left: 1px solid var(--line); }
+.ck-queue b { font-size: 1.6rem; font-weight: 600; letter-spacing: -.02em; }
+.ck-queue span { font-size: .88rem; color: var(--muted); }
+.ck-queue a[data-hot] { background: var(--neg-soft); }
+.ck-queue a[data-hot] b, .ck-queue a[data-hot] span { color: var(--neg); }
+.ck-queue a:focus-visible { outline-offset: -3px; }
+@media (hover: hover) { .ck-queue a:not([data-hot]):hover { background: var(--surface-2); } }
+.ck-cols { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.ck-side { display: grid; gap: 24px; min-width: 0; }
+.ck-cols section, #ghi-su-co { scroll-margin-top: 16px; }
+@media (min-width: 1000px) {
+  .ck-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "khach viec" "ca viec"; }
+  #khach { grid-area: khach; } .ck-side { grid-area: viec; } .ck-shift { grid-area: ca; }
+}
+#su-co summary.room-row { flex-wrap: nowrap; }
+#su-co summary.room-row > .small { min-width: 0; overflow-wrap: anywhere; }
+#su-co summary.room-row > b, #su-co summary.room-row > .pill { flex: none; }
+#ghi-su-co { margin-top: 12px; }
+#ghi-su-co[open] > summary { margin-bottom: 16px; }
+.ck-list { list-style: none; margin: 0; padding: 0; }
+.ck-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ck-list > .ck-row:first-child { border-top: 0; padding-top: 0; }
+.ck-more .ck-list > .ck-row:first-child { padding-top: 12px; }
+.ck-row[data-urgent] .ck-time { color: var(--neg); }
+.ck-time { flex: 0 0 84px; display: grid; line-height: 1.3; }
+.ck-time b { font-size: 1.1rem; }
+.ck-time span { font-size: .78rem; color: var(--muted); }
+.ck-row[data-urgent] .ck-time span { color: inherit; }
+.ck-main { flex: 1; min-width: 0; display: grid; line-height: 1.4; overflow-wrap: anywhere; }
+.ck-main span { font-size: .86rem; color: var(--muted); }
+.ck-main a { color: var(--ink); text-underline-offset: 3px; }
+.ck-end { flex: 0 1 auto; max-width: 46%; text-align: right; white-space: normal; }
+.pill.ck-end { text-align: center; border-radius: 12px; }
+.ck-call { align-items: center; }
+.ck-call .btn { flex: none; min-height: 44px; }
+.ck-call > .small { max-width: 40%; text-align: right; }
+.ck-more { margin-top: 12px; }
+.ck-more > summary { cursor: pointer; padding: 10px 0; color: var(--accent); font-weight: 600; font-size: .9rem; }
+.ck-foot { margin: 12px 0 0; font-size: .9rem; font-weight: 600; }
+.ck-review { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.ck-review::-webkit-details-marker { display: none; }
+.ck-review:hover { background: var(--surface-2); }
+.ck-stars { flex: none; min-width: 40px; padding: 4px 6px; border-radius: 8px; background: var(--neg-soft); color: var(--neg); font-weight: 700; text-align: center; }
+.ck-main .ck-quote { color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+details[open] > .ck-review .ck-quote { display: none; }
+.ck-full { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .ck-queue { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+  .ck-queue a { padding: 12px 14px; gap: 10px; }
+  .ck-queue b { font-size: 1.4rem; }
+  .ck-queue span { font-size: .82rem; }
+  .ck-queue a:nth-child(3) { border-left: 0; }
+  .ck-queue a:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .ck-cols, .ck-side { gap: 16px; }
+  .ck-top { flex-wrap: nowrap; }
+  .ck-top .btn { flex: none; padding-inline: 16px; }
+  .ck-time { flex-basis: 72px; }
+}

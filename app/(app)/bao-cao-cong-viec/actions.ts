@@ -38,6 +38,7 @@ const timeToday = (f: FormData, k: string) => {
 async function run(fn: () => Promise<unknown>): Promise<State> {
   const r = await action(async () => { await fn(); });
   revalidatePath("/bao-cao-cong-viec", "layout");
+  revalidatePath("/cskh");
   return r;
 }
 

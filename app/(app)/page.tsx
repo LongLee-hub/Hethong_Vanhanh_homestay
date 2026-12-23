@@ -1,3 +1,4 @@
+import { homeOf } from "@/lib/auth/kinds";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { inArray } from "drizzle-orm";
@@ -40,8 +41,8 @@ const fmtTime = (d: Date) =>
 
 export default async function Dashboard() {
   const user = await requireUser();
-  if (user.role === "HOUSEKEEPER") redirect("/don-dep");
-  if (user.role === "MANAGER") redirect("/daily-report");
+  const home = homeOf(user);
+  if (home !== "/") redirect(home);
   const db = getDb();
   const today = D.todayVN();
   const month = D.monthOf(today);

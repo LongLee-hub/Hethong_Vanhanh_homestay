@@ -85,6 +85,31 @@ export interface GuestDetail {
   }[];
 }
 
+export interface CallRow extends Regular { phone: ReturnType<typeof guestPhone> }
+
+/** Khách quen quá 30 ngày chưa quay lại, kèm số điện thoại để CSKH gọi mời lại. Ở nhiều nhất trước. */
+export async function guestsToCall(db: DB, user: SessionUser, propertyId: string | null, limit: number, now = new Date()): Promise<{ total: number; rows: CallRow[] }> {
+  if (!canViewReturns(user)) throw forbidden();
+  const allowed = await allowedPropertyIds(db, user);
+  const scope = new Set(propertyId ? allowed.filter((id) => id === propertyId) : allowed);
+  if (!scope.size) return { total: 0, rows: [] };
+  const guests = groupByGuest(toVisits(await stays(db, D.addDays(D.todayVN(now), -REGULAR_DAYS))));
+  const { lapsed } = regulars(guests, scope, now);
+  const top = lapsed.slice(0, limit);
+  if (!top.length) return { total: 0, rows: [] };
+  const found = await db
+    .select({ guestId: GUEST_ID, phone: sql<string | null>`${bookings.rawPayload}#>>'{guest,phone}'` })
+    .from(bookings)
+    .where(and(inArray(GUEST_ID, top.map((g) => g.guestId)), inArray(bookings.propertyId, allowed)));
+  return {
+    total: lapsed.length,
+    rows: top.map((g) => {
+      const phones = found.filter((f) => f.guestId === g.guestId).map((f) => guestPhone(f.phone)).filter((p) => p !== null);
+      return { ...g, phone: phones.find((p) => p.tel) ?? phones[0] ?? null };
+    }),
+  };
+}
+
 /** Chi tiết một khách. null khi không có khách này, hoặc khách chưa từng ở cơ sở người xem được giao. */
 export async function guestDetail(db: DB, user: SessionUser, guestId: string): Promise<GuestDetail | null> {
   if (!canViewReturns(user)) throw forbidden();

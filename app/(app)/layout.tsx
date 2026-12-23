@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/server";
 import { NavLinks } from "@/components/NavLinks";
 import { MobileNav } from "@/components/MobileNav";
 import { Logo } from "@/components/Logo";
-import { kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
+import { CSKH_NAV, homeOf, isCskh, kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { canViewPricing } from "@/lib/services/pricing";
 import { canViewReturns } from "@/lib/services/guest-returns";
 
@@ -15,7 +15,7 @@ const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
   INVESTOR: ["/", "/bookings", "/settlements", "/reports"],
   MANAGER: ["/daily-report", "/bao-cao-cong-viec/tong-quan", "/tasks", "/kpi"],
   SUPERVISOR: ["/daily-report", "/bao-cao-cong-viec", "/tasks", "/kpi"],
-  CSKH: ["/bao-cao-cong-viec", "/daily-report", "/tasks", "/kpi"],
+  CSKH: CSKH_NAV,
   CLEANER: ["/don-dep", "/bao-cao-cong-viec", "/attendance", "/kpi"],
   TECH: ["/bao-cao-cong-viec", "/attendance", "/kpi", "/reviews"],
 };
@@ -26,7 +26,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const roleLabel = KINDS[kind].label;
   // Quản lý cơ sở không có trang Tổng quan, Đặt phòng, Phân tích đơn: trang chính của họ là Daily report.
   const isManager = user.role === "MANAGER";
+  const cskh = isCskh(user);
   const nav = [
+    ["/cskh", "Trang chính", cskh],
     ["/", "Tổng quan", user.role !== "HOUSEKEEPER" && !isManager],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
     ["/bookings", "Đặt phòng", can(user, "viewBookings") && !isManager],
@@ -52,12 +54,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/payroll", "Lương buồng phòng", can(user, "admin")],
     ["/dayladau", "Kết nối Dayladau", can(user, "admin")],
     ["/users", "Tài khoản", can(user, "admin")],
-  ].filter((x) => x[2]).map(([href, label]) => [href, label]) as [string, string][];
+  ].filter((x) => x[2] && (!cskh || CSKH_NAV.includes(x[0] as string))).map(([href, label]) => [href, label]) as [string, string][];
   return (
     <div className="app">
       <header className="topnav">
         <div className="topnav-in">
-          <Link className="brand" href={isManager ? "/daily-report" : "/"} aria-label="baocaodau.com – về trang chính"><Logo size={32} /></Link>
+          <Link className="brand" href={homeOf(user)} aria-label="baocaodau.com – về trang chính"><Logo size={32} /></Link>
           <nav className="tabs"><NavLinks items={nav} /></nav>
           <div className="who">
             <span className="name"><b>{user.name}</b><span className="lbl">{roleLabel}</span></span>

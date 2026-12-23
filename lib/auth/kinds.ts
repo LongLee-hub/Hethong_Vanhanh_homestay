@@ -38,6 +38,16 @@ export function kindOf(role: Role, position: string | null | undefined): Account
   return role === "MANAGER" ? "MANAGER" : role === "ACCOUNTANT" ? "ACCOUNTANT" : "CLEANER";
 }
 
+/** CSKH đăng nhập bằng quyền Quản lý cơ sở. */
+export const isCskh = (u: { role: Role; position?: string | null }) => u.role === "MANAGER" && kindOf(u.role, u.position) === "CSKH";
+
+/** Trang chính của mỗi vai trò: đăng nhập, bấm logo hay mở trang không dành cho mình đều về đây. */
+export const homeOf = (u: { role: Role; position?: string | null }) =>
+  u.role === "HOUSEKEEPER" ? "/don-dep" : isCskh(u) ? "/cskh" : u.role === "MANAGER" ? "/daily-report" : "/";
+
+/** Menu của CSKH chỉ có các mục này (anh Long chốt 23/12/2026). Trang khác vẫn mở được khi bấm link từ trang chính. */
+export const CSKH_NAV = ["/cskh", "/tasks", "/kpi", "/attendance"];
+
 /** Vị trí làm việc ở Báo cáo công việc. Admin chỉ có vị trí khi tự đặt để thử. */
 export function workPosition(role: Role, position: string | null | undefined): Position | null {
   if (role === "INVESTOR") return null;

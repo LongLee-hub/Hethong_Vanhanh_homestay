@@ -1,3 +1,4 @@
+import { homeOf } from "@/lib/auth/kinds";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import * as D from "@/lib/domain";
@@ -64,7 +65,7 @@ function Bars({ items, max, fmt = String, labelWidth = 40 }: { items: [string, n
 
 export default async function OrdersDashboard({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
-  if (user.role === "MANAGER") redirect("/daily-report"); // quản lý cơ sở không dùng trang này
+  if (user.role === "MANAGER") redirect(homeOf(user)); // quản lý cơ sở không dùng trang này
   if (!can(user, "viewBookingAmounts")) return <NoAccess />;
   const sp = await searchParams;
   const month = monthParam(sp.month);
