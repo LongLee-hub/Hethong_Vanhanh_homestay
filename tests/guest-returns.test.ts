@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
-import { avgReturns, groupByGuest, guestPhone, regulars, returnRate, returnStats, toVisits, type StayRow } from "../lib/domain/guest-returns";
+import { avgReturns, groupByGuest, guestPhone, regulars, returnRate, returnStats, toVisits, visitsInMonth, type StayRow } from "../lib/domain/guest-returns";
 import { canViewReturns, guestDetail, returnsDashboard } from "../lib/services/guest-returns";
 
 const at = (s: string) => new Date(`${s}:00+07:00`);
@@ -48,6 +48,15 @@ describe("khách quay lại", () => {
     expect(s.total).toBe(1);
     expect(returnRate(s.any)).toBeNull();
     expect(avgReturns(s.any)).toBeNull();
+  });
+
+  it("số lượt ở trong tháng: bỏ lượt tháng khác, lượt chưa tới; gia hạn tính một lượt", () => {
+    const v = toVisits([
+      stay("g", "2026-11-30T20:00", "2026-11-30T22:00"),
+      stay("g", "2026-12-01T00:30", "2026-12-01T02:00"), stay("g", "2026-12-01T10:00", "2026-12-01T12:00"), stay("g", "2026-12-01T13:00", "2026-12-01T15:00"),
+      stay("g", "2026-12-28T10:00", "2026-12-28T12:00"),
+    ]);
+    expect([visitsInMonth(v, "2026-11", NOW), visitsInMonth(v, "2026-12", NOW)]).toEqual([1, 2]);
   });
 
   it("khách quen: từ 3 lượt; vắng quá 30 ngày và chưa đặt lượt mới thì vào danh sách cần mời lại", () => {
@@ -94,6 +103,7 @@ describe("đọc từ DB và phân quyền", () => {
     const a = await returnsDashboard(db, admin, "2026-10", null, NOW);
     expect(a.total["2026-10"].any).toMatchObject({ guests: 2, returned: 1, returns: 1 });
     expect(a.total["2026-10"].same.returned).toBe(0);
+    expect(a.active).toEqual([]);
     const c = await returnsDashboard(db, cskh, "2026-10", null, NOW);
     expect(Object.keys(c.byProperty)).toEqual(["A"]);
     expect(c.total["2026-10"].any).toMatchObject({ guests: 1, returned: 1 });

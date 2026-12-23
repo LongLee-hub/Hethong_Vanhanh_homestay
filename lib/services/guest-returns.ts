@@ -5,7 +5,7 @@ import type { DB } from "@/lib/db";
 import { bookings, properties, rooms } from "@/lib/db/schema";
 import { allowedPropertyIds, forbidden, type SessionUser } from "@/lib/auth/access";
 import { kindOf } from "@/lib/auth/kinds";
-import { groupByGuest, guestPhone, regulars, returnStats, toVisits, type Regular, type ReturnStats, type StayRow } from "@/lib/domain/guest-returns";
+import { groupByGuest, guestPhone, regulars, returnStats, toVisits, visitsInMonth, type Regular, type ReturnStats, type StayRow } from "@/lib/domain/guest-returns";
 
 export const TREND_MONTHS = 6;
 /** Khách quen xét trên các lượt ở trong 180 ngày gần nhất. */
@@ -17,14 +17,17 @@ export const canViewReturns = (u: SessionUser) => u.role === "ADMIN" || (u.role 
 /** Mã khách Dayladau: cột tự tính trong DB, null khi đơn không có mã khách. */
 const GUEST_ID = sql<string>`${bookings}."guest_id"`;
 
+/** Khách quen kèm số lượt ở trong tháng đang xem. */
+export type RegularRow = Regular & { inMonth: number };
+
 export interface ReturnsDashboard {
   /** Cũ → mới; tháng cuối là tháng đang xem */
   months: string[];
   total: Record<string, ReturnStats>;
   /** Theo cơ sở: tháng đang xem và tháng trước */
   byProperty: Record<string, { cur: ReturnStats; prev: ReturnStats }>;
-  active: Regular[];
-  lapsed: Regular[];
+  active: RegularRow[];
+  lapsed: RegularRow[];
 }
 
 /** Đầu ngày theo giờ Việt Nam. */
@@ -58,6 +61,8 @@ export async function returnsDashboard(db: DB, user: SessionUser, month: string,
 
   const scope = new Set(pids);
   const prevM = months[months.length - 2];
+  const reg = regulars(recent, scope, now);
+  const withMonth = (rows: Regular[]): RegularRow[] => rows.map((r) => ({ ...r, inMonth: visitsInMonth(guests.get(r.guestId) ?? [], month, now) }));
   return {
     months,
     total: Object.fromEntries(months.map((m) => [m, returnStats(guests, m, scope, now)])),
@@ -65,7 +70,8 @@ export async function returnsDashboard(db: DB, user: SessionUser, month: string,
       const one = new Set([id]);
       return [id, { cur: returnStats(guests, month, one, now), prev: returnStats(guests, prevM, one, now) }];
     })),
-    ...regulars(recent, scope, now),
+    active: withMonth(reg.active),
+    lapsed: withMonth(reg.lapsed),
   };
 }
 

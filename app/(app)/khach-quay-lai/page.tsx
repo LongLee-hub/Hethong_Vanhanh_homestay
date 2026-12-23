@@ -6,8 +6,8 @@ import { NoAccess } from "@/components/NoAccess";
 import { MonthNav } from "@/components/MonthNav";
 import { requireUser } from "@/lib/server";
 import { monthParam, visibleProperties } from "@/lib/queries";
-import { canViewReturns, REGULAR_DAYS, returnsDashboard } from "@/lib/services/guest-returns";
-import { avgReturns, returnRate, type Regular, type RentalGroup, type ReturnStats } from "@/lib/domain/guest-returns";
+import { canViewReturns, REGULAR_DAYS, returnsDashboard, type RegularRow } from "@/lib/services/guest-returns";
+import { avgReturns, returnRate, type RentalGroup, type ReturnStats } from "@/lib/domain/guest-returns";
 
 const LIST_LIMIT = 10;
 /** Trước tháng này app chưa có đơn của đủ các cơ sở. */
@@ -24,20 +24,29 @@ function Delta({ cur, prev, vs }: { cur: number | null; prev: number | null; vs:
   return <span className={`od-delta ${d > 0 ? "up" : "down"}`}>{d > 0 ? "▲" : "▼"} {num(Math.abs(d))} điểm % so với {vs}</span>;
 }
 
-function GuestTable({ rows, all, moreHref, names, empty }: { rows: Regular[]; all: boolean; moreHref: string; names: Map<string, string>; empty: string }) {
+function GuestTable({ rows, all, moreHref, names, empty, monthLabel, byMonth, sortHref }: {
+  rows: RegularRow[]; all: boolean; moreHref: string; names: Map<string, string>; empty: string;
+  monthLabel: string; byMonth: boolean; sortHref: (byMonth: boolean) => string;
+}) {
   if (!rows.length) return <p className="muted small">{empty}</p>;
-  const shown = all ? rows : rows.slice(0, LIST_LIMIT);
+  // Danh sách gốc đã xếp theo tổng lượt ở; sort giữ nguyên thứ tự đó khi số trong tháng bằng nhau
+  const sorted = byMonth ? [...rows].sort((a, b) => b.inMonth - a.inMonth) : rows;
+  const shown = all ? sorted : sorted.slice(0, LIST_LIMIT);
+  const head = (label: string, on: boolean, m: boolean) => (
+    <th className="n" aria-sort={on ? "descending" : undefined}><Link className="gr-sort" href={sortHref(m)} title={`Xếp theo ${label.toLowerCase()}`}>{label}{on ? " ▼" : ""}</Link></th>
+  );
   return (
     <>
       <div className="tbl-wrap">
         <table className="od-table compact">
-          <thead><tr><th>Khách</th><th className="n">Lượt ở</th><th>Hay ở</th><th className="n">Lần cuối</th></tr></thead>
+          <thead><tr><th>Khách</th>{head(monthLabel, byMonth, true)}{head("Tổng lượt", !byMonth, false)}<th className="gr-wide">Hay ở</th><th className="n">Lần cuối</th></tr></thead>
           <tbody>
             {shown.map((g) => (
               <tr key={g.guestId}>
-                <td><Link href={`/khach-quay-lai/${encodeURIComponent(g.guestId)}`}><b>{g.name}</b><span className="s gr-more">Xem số điện thoại</span></Link></td>
-                <td className="n"><b>{g.visits}</b></td>
-                <td>{names.get(g.favorite)}{g.lastProperty !== g.favorite && <span className="s">Gần nhất: {names.get(g.lastProperty)}</span>}</td>
+                <td><Link href={`/khach-quay-lai/${encodeURIComponent(g.guestId)}`}><b>{g.name}</b><span className="s gr-narrow">Hay ở {names.get(g.favorite)}</span><span className="s gr-more">Xem số điện thoại</span></Link></td>
+                <td className="n"><b>{g.inMonth}</b></td>
+                <td className="n">{g.visits}</td>
+                <td className="gr-wide">{names.get(g.favorite)}{g.lastProperty !== g.favorite && <span className="s">Gần nhất: {names.get(g.lastProperty)}</span>}</td>
                 <td className="n">{D.formatDateVN(D.todayVN(new Date(g.lastOut)))}<span className="s">{g.daysSince ? `${g.daysSince} ngày trước` : "Hôm nay"}</span></td>
               </tr>
             ))}
@@ -70,7 +79,11 @@ export default async function GuestReturnsPage({ searchParams }: { searchParams:
   const m = main(cur);
   const other = prop ? cur.any : cur.same;
   const partial = m.guests < cur.total;
-  const moreHref = `/khach-quay-lai?month=${month}${extra}&all=1`;
+  const byMonth = sp.sort === "thang";
+  const listHref = (o: { byMonth: boolean; all: boolean }) => `/khach-quay-lai?month=${month}${extra}${o.byMonth ? "&sort=thang" : ""}${o.all ? "&all=1" : ""}`;
+  const moreHref = listHref({ byMonth, all: true });
+  const listProps = { all: sp.all === "1", names, monthLabel: `Lượt ${ml(month)}`, byMonth };
+  const sortTo = (anchor: string) => (m: boolean) => `${listHref({ byMonth: m, all: sp.all === "1" })}#${anchor}`;
 
   const rows = (prop ? [prop] : props)
     .map((p) => ({ p, s: data.byProperty[p.id].cur, pv: data.byProperty[p.id].prev }))
@@ -194,15 +207,15 @@ export default async function GuestReturnsPage({ searchParams }: { searchParams:
           <div className="gr-pair">
             <section className="panel" id="lau-chua-quay-lai">
               <header><div><h2>Khách quen lâu chưa quay lại</h2><p>{data.lapsed.length} khách đã ở từ 3 lượt, quá 30 ngày chưa quay lại và chưa đặt lượt mới.</p></div></header>
-              <GuestTable rows={data.lapsed} all={sp.all === "1"} moreHref={`${moreHref}#lau-chua-quay-lai`} names={names} empty="Không có khách quen nào vắng quá 30 ngày." />
+              <GuestTable rows={data.lapsed} {...listProps} moreHref={`${moreHref}#lau-chua-quay-lai`} sortHref={sortTo("lau-chua-quay-lai")} empty="Không có khách quen nào vắng quá 30 ngày." />
             </section>
             <section className="panel" id="khach-quen">
               <header><div><h2>Khách quen đang quay lại đều</h2><p>{data.active.length} khách đã ở từ 3 lượt, lần cuối trong 30 ngày qua hoặc đã đặt lượt mới.</p></div></header>
-              <GuestTable rows={data.active} all={sp.all === "1"} moreHref={`${moreHref}#khach-quen`} names={names} empty="Chưa có khách nào ở từ 3 lượt." />
+              <GuestTable rows={data.active} {...listProps} moreHref={`${moreHref}#khach-quen`} sortHref={sortTo("khach-quen")} empty="Chưa có khách nào ở từ 3 lượt." />
             </section>
           </div>
           <p className="muted small">
-            Khách quen tính theo các lượt ở toàn chuỗi trong {REGULAR_DAYS} ngày gần nhất. Đơn Airbnb và đơn nhập tay không có mã khách nên không được tính. Khách dùng nhiều tài khoản Dayladau được đếm là nhiều người.
+            Cột "Lượt {ml(month)}" là số lượt ở trong {D.formatMonthVN(month).toLowerCase()}; đổi tháng ở đầu trang. Khách quen tính theo các lượt ở toàn chuỗi trong {REGULAR_DAYS} ngày gần nhất. Đơn Airbnb và đơn nhập tay không có mã khách nên không được tính. Khách dùng nhiều tài khoản Dayladau được đếm là nhiều người.
           </p>
         </>
       )}

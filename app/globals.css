@@ -980,3 +980,6 @@ fieldset legend { margin-bottom: 8px; }
 .gr-contact p { margin: 4px 0 0; }
 .gr-phone { display: block; font-size: 1.6rem; font-weight: 600; }
 .gr-cancelled td { color: var(--muted); }
+.od-table th .gr-sort { color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.od-table td .gr-narrow { display: none; }
+@media (max-width: 600px) { .od-table .gr-wide { display: none; } .od-table td .gr-narrow { display: block; } }

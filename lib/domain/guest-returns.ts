@@ -98,6 +98,9 @@ export function groupByGuest(visits: Visit[]): Map<string, Visit[]> {
 
 const visitMonth = (v: Visit): Month => todayVN(new Date(v.inAt)).slice(0, 7);
 
+/** Số lượt ở (đã nhận phòng) của một khách trong tháng, toàn chuỗi. */
+export const visitsInMonth = (visits: Visit[], month: Month, now: Date) => visits.filter((v) => v.inAt <= +now && visitMonth(v) === month).length;
+
 /**
  * Lấy lượt ở ĐẦU TIÊN trong tháng của mỗi khách (tại các cơ sở trong `scope`), rồi đếm các lượt nhận phòng
  * trong 30 ngày sau khi trả phòng. Khách chưa đủ 30 ngày thì chưa vào mẫu số, để tháng đang chạy không bị kéo thấp.
