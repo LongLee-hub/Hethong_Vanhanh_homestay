@@ -138,8 +138,8 @@ export interface ShiftSummary {
 }
 
 /** Số liệu app tự điền vào báo cáo cuối ca, gom từ việc người đó đã bấm trong ngày. */
-export async function shiftSummary(db: DB, user: SessionUser, position: Position, date = D.todayVN()): Promise<ShiftSummary> {
-  const { from, to } = vnDayRange(date);
+export async function shiftSummary(db: DB, user: SessionUser, position: Position, date = D.todayVN(), window?: { from: Date; to: Date }): Promise<ShiftSummary> {
+  const { from, to } = window ?? vnDayRange(date);
   if (position === "CLEANER") {
     const rows = await db.select({ status: tasks.status, by: tasks.completedById, assignee: tasks.assigneeId }).from(tasks)
       .where(and(eq(tasks.type, "CLEANING"), gte(tasks.dueAt, from), lt(tasks.dueAt, to)));
@@ -179,17 +179,17 @@ export interface ShiftReportInput {
 }
 
 /** Nộp (hoặc nộp lại) báo cáo cuối ca của hôm nay. Ca tối CSKH qua nửa đêm vẫn nộp vào ngày bắt đầu ca nếu trước 8h sáng. */
-export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftReportInput, now = new Date()) {
+export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftReportInput, now = new Date(), shift?: { date: string; window: { from: Date; to: Date } }) {
   const position = user.role === "ADMIN" ? ((await positionOf(db, user.id)) ?? "MANAGER") : await positionOf(db, user.id);
   if (!position) throw forbidden("Tài khoản chưa được đặt vị trí công việc, nhờ Admin chọn vai trò ở trang Tài khoản");
   if (input.propertyId) await assertProperty(db, user, input.propertyId);
   const hourVN = new Date(now.getTime() + 7 * HOUR).getUTCHours();
-  const date = position === "CSKH" && hourVN < CSKH_DAY_START_H ? D.addDays(D.todayVN(now), -1) : D.todayVN(now);
+  const date = shift ? shift.date : position === "CSKH" && hourVN < CSKH_DAY_START_H ? D.addDays(D.todayVN(now), -1) : D.todayVN(now);
   const clean = (v?: string | null) => (v?.trim() ? v.trim().slice(0, 2000) : null);
   const mins = (v?: number | null) => (v == null || !Number.isFinite(v) ? null : Math.max(0, Math.min(24 * 60, Math.round(v))));
   const values = {
     userId: user.id, date, position, propertyId: input.propertyId || null,
-    summary: await shiftSummary(db, user, position, date),
+    summary: await shiftSummary(db, user, position, date, shift?.window),
     unfinished: clean(input.unfinished), supplies: clean(input.supplies), lostItems: clean(input.lostItems), handover: clean(input.handover),
     msgResponseDayMin: mins(input.msgResponseDayMin), msgResponseNightMin: mins(input.msgResponseNightMin), submittedAt: now,
   };

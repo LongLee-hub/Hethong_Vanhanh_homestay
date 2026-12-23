@@ -10,6 +10,8 @@ import { uploadPhoto } from "@/lib/storage";
 import { saveManualBooking } from "@/lib/services/bookings";
 import { setCommonFinalized } from "@/lib/services/expenses";
 import { lockSettlement, unlockSettlement } from "@/lib/services/settlement";
+import { isCskh } from "@/lib/auth/kinds";
+import { endCskhShift } from "@/lib/services/cskh-shift";
 import { addTaskPhoto, clockIn, clockOut, createTask, setTaskStatus, updateChecklist } from "@/lib/services/tasks";
 
 type State = { ok: boolean; error?: string } | null;
@@ -108,10 +110,17 @@ export async function clockAction(_: State, f: FormData): Promise<State> {
     const coord = (k: string) => { const v = String(f.get(k) ?? ""); return v === "" ? null : Number(v); };
     if (f.get("action") === "out") {
       if (user.role === "HOUSEKEEPER" && !file) throw badRequest("Chụp ảnh tại cơ sở để kết thúc ca");
-      await clockOut(db, user, {
+      const text = (k: string) => String(f.get(k) ?? "").trim();
+      const min = (k: string) => (text(k) === "" ? null : Number(text(k)));
+      const cskh = isCskh(user);
+      // Chặn sớm để khỏi tải ảnh vô ích; service kiểm tra lại
+      if (cskh && !text("handover")) throw badRequest("Ghi phần bàn giao cho ca sau trước khi kết thúc ca");
+      const out = {
         attendanceId: String(f.get("attendanceId") || "") || undefined, photoUrl: file ? await uploadPhoto(file, "attendance") : undefined,
         lat: coord("lat"), lng: coord("lng"), accuracyM: coord("accuracy"), address: String(f.get("address") ?? ""),
-      });
+      };
+      if (cskh) await endCskhShift(db, user, out, { handover: text("handover"), unfinished: text("unfinished"), msgResponseDayMin: min("msgDay"), msgResponseNightMin: min("msgNight") });
+      else await clockOut(db, user, out);
       return;
     }
     const shift = String(f.get("shift") || "MORNING");
@@ -124,6 +133,7 @@ export async function clockAction(_: State, f: FormData): Promise<State> {
     });
   });
   revalidatePath("/attendance");
+  revalidatePath("/cskh");
   revalidatePath("/don-dep");
   return r;
 }

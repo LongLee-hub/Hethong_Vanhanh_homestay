@@ -998,8 +998,7 @@ fieldset legend { margin-bottom: 8px; }
 .ck-side { display: grid; gap: 24px; min-width: 0; }
 .ck-cols section, #ghi-su-co { scroll-margin-top: 16px; }
 @media (min-width: 1000px) {
-  .ck-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "khach viec" "ca viec"; }
-  #khach { grid-area: khach; } .ck-side { grid-area: viec; } .ck-shift { grid-area: ca; }
+  .ck-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 }
 #su-co summary.room-row { flex-wrap: nowrap; }
 #su-co summary.room-row > .small { min-width: 0; overflow-wrap: anywhere; }
@@ -1194,7 +1193,6 @@ details[open] > .ck-review .ck-quote { display: none; }
 #gia > header { margin-bottom: 12px; }
 #h-gia .pill { margin-left: 8px; vertical-align: 2px; }
 .duty-cols { margin-bottom: 24px; }
-@media (min-width: 1000px) { .duty-cols { grid-template-areas: none; grid-template-rows: none; } .duty-cols > .ck-side { grid-area: auto; } }
 /* Giám sát: vào ca, sự cố, chăm sóc listing */
 .gs-shift { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .gs-shift[data-tone="warn"] { background: var(--warn-soft); border-color: transparent; }
@@ -1225,3 +1223,13 @@ details[open] > .ck-review .ck-quote { display: none; }
 .gs-rank-form .chip:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; } .gs-rank-form .chip:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 .gs-rank-form > .row { padding-top: 12px; border-top: 1px solid var(--line); } .gs-rank-form .btn { min-height: 44px; }
 @media (max-width: 860px) { .gs-shifts, .gs-listings { padding-inline: 16px; } .gs-cases > header, .gs-case > summary, .gs-note { padding-inline: 16px; } .gs-case-do { padding-inline: 16px; } }
+
+/* Kết thúc ca kèm báo cáo (Chấm công của CSKH) */
+.ck-clock { margin: 0 0 16px; font-size: .92rem; }
+.ck-clock a { font-weight: 600; }
+.kc-report p { margin: 4px 0 0; }
+.kc-filed { margin: 0; display: grid; gap: 2px; }
+.kc-filed dt { font-size: .86rem; color: var(--muted); }
+.kc-filed dd { margin: 0 0 10px; white-space: pre-line; overflow-wrap: anywhere; }
+.ck-hand { margin-bottom: 16px; padding: 14px 20px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.ck-hand p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }

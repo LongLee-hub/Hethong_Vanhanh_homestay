@@ -7,6 +7,10 @@ import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { attendanceForMonth } from "@/lib/services/tasks";
 import { SHIFT_LABEL, type Shift } from "@/lib/services/payroll";
+import { isCskh } from "@/lib/auth/kinds";
+import { cskhShiftDraft, openCskhShift } from "@/lib/services/cskh-shift";
+import { myShiftReport } from "@/lib/services/work-reports";
+import { ShiftReportFields } from "@/components/ShiftReportFields";
 import { monthParam, visibleProperties } from "@/lib/queries";
 import { photoHref } from "@/lib/storage";
 import { MonthNav } from "@/components/MonthNav";
@@ -49,7 +53,11 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
       .where(and(eq(properties.active, true), props.length ? notInArray(properties.id, props.map((p) => p.id)) : undefined)).orderBy(asc(properties.name))
     : [];
   const mineToday = rows.filter((r) => r.userId === user.id && r.date === today).sort((a, b) => a.checkInAt.getTime() - b.checkInAt.getTime());
-  const open = mineToday.find((r) => !r.checkOutAt);
+  // CSKH: ca tối vào từ hôm qua vẫn kết thúc được sau nửa đêm, và phải ghi báo cáo cuối ca
+  const cskh = isCskh(user);
+  const open = cskh ? await openCskhShift(db, user) : mineToday.find((r) => !r.checkOutAt);
+  const draft = cskh && open ? await cskhShiftDraft(db, user, open) : null;
+  const filed = cskh && !open ? (await myShiftReport(db, user, today)) ?? (await myShiftReport(db, user, D.addDays(today, -1))) : null;
   const freeShifts = SHIFTS.filter((s) => !mineToday.some((r) => r.shift === s));
   const mine = rows.filter((r) => r.userId === user.id);
   const count = (s: Shift) => mine.filter((r) => r.shift === s).length;
@@ -65,15 +73,29 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
           <header>
             <div>
               <h2>{user.name}, {D.formatDateVN(today)}</h2>
-              <p>{mineToday.length ? mineToday.map((r) => `${SHIFT_LABEL[r.shift]}${r.support ? " (hỗ trợ)" : ""} vào ${hm(r.checkInAt)}${r.checkOutAt ? `, ra ${hm(r.checkOutAt)}` : ""}`).join(". ") : "Hôm nay chưa vào ca nào."}</p>
+              <p>{mineToday.length ? mineToday.map((r) => `${SHIFT_LABEL[r.shift]}${r.support ? " (hỗ trợ)" : ""} vào ${hm(r.checkInAt)}${r.checkOutAt ? `, ra ${hm(r.checkOutAt)}` : ""}`).join(". ") : open ? `${SHIFT_LABEL[open.shift]} vào ${hm(open.checkInAt)} ngày ${D.formatDateVN(open.date).slice(0, 5)}` : "Hôm nay chưa vào ca nào."}</p>
             </div>
             {open ? <span className="pill fc">Đang trong {SHIFT_LABEL[open.shift].toLowerCase()}</span> : <span className="pill">Chưa vào ca</span>}
           </header>
 
           {open ? (
-            <ActionForm action={clockAction} submit={`Kết thúc ${SHIFT_LABEL[open.shift].toLowerCase()}`} okText="Đã kết thúc ca">
+            <ActionForm action={clockAction} submit={`${draft ? "Nộp báo cáo và kết thúc" : "Kết thúc"} ${SHIFT_LABEL[open.shift].toLowerCase()}`} okText="Đã kết thúc ca">
               <input type="hidden" name="action" value="out" />
               <input type="hidden" name="attendanceId" value={open.id} />
+              {draft && (
+                <div className="full kc-report">
+                  <h3>Báo cáo cuối ca</h3>
+                  <p className="small muted">Từ {hm(draft.window.from)} {D.formatDateVN(open.date).slice(0, 5)} đến giờ: {draft.summary.incidents ?? 0} sự cố khách đã ghi, {draft.summary.incidentsResolved ?? 0} đã xử lý xong.{draft.report ? " Ngày này đã có báo cáo của ca trước, viết thêm vào phần dưới." : ""}</p>
+                </div>
+              )}
+              {draft && (
+                <ShiftReportFields
+                  key={open.id}
+                  ask={{ day: open.shift !== "EVENING", night: open.shift !== "MORNING" }}
+                  initial={{ msgDay: String(draft.report?.msgResponseDayMin ?? ""), msgNight: String(draft.report?.msgResponseNightMin ?? ""), unfinished: draft.report?.unfinished ?? "", handover: draft.report?.handover ?? "" }}
+                />
+              )}
+              {draft && <h3 className="full">Ảnh kết thúc ca</h3>}
               <CameraStamp
                 mode="out"
                 userName={user.name}
@@ -103,6 +125,15 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
               />
             </ActionForm>
           ) : <p className="small">Hôm nay đã chấm đủ các ca.</p>}
+          {filed && (
+            <details className="ck-more">
+              <summary>Báo cáo cuối ca {D.formatDateVN(filed.date).slice(0, 5)}, nộp lúc {hm(filed.submittedAt)}</summary>
+              <dl className="kc-filed">
+                <dt>Bàn giao cho ca sau</dt><dd>{filed.handover ?? "Không ghi"}</dd>
+                <dt>Việc chưa xong</dt><dd>{filed.unfinished ?? "Không ghi"}</dd>
+              </dl>
+            </details>
+          )}
         </section>
       )}
 

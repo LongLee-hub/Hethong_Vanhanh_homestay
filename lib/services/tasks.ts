@@ -2,9 +2,10 @@
 import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
-import { attendance, bookings, checklistResults, properties, rooms, tasks, userPropertyAccess, users } from "../db/schema";
+import { attendance, bookings, checklistResults, properties, rooms, shiftReports, tasks, userPropertyAccess, users } from "../db/schema";
 import { cleaningChecklistFor } from "./checklists";
 import { allowedPropertyIds, assertPropertyAccess, badRequest, can, forbidden, notFound, requirePermission, type SessionUser } from "../auth/access";
+import { isCskh } from "../auth/kinds";
 import { getSetting } from "./settings";
 
 export const DEFAULT_CHECKLIST = [
@@ -330,25 +331,32 @@ export async function clockIn(db: DB, user: SessionUser, i: ClockInInput) {
   return row;
 }
 
+export interface ClockOutInput { attendanceId?: string; photoUrl?: string; lat?: number | null; lng?: number | null; accuracyM?: number | null; address?: string | null }
+
 /**
  * Ra ca: ca đang mở gần nhất hôm nay (hoặc đúng ca được chỉ định).
+ * CSKH phải có báo cáo cuối ca của ca đó trước (lib/services/cskh-shift.ts), và kết thúc được ca tối vào từ hôm qua.
  * Buồng phòng phải chụp ảnh kết thúc ca tại cơ sở (in giờ, vị trí như ảnh vào ca).
  */
 export async function clockOut(
-  db: DB, user: SessionUser,
-  opts: { attendanceId?: string; photoUrl?: string; lat?: number | null; lng?: number | null; accuracyM?: number | null; address?: string | null } = {},
+  db: DB, user: SessionUser, opts: ClockOutInput = {}, now = new Date(),
 ) {
   requirePermission(user, "clock");
   if (user.role === "HOUSEKEEPER" && !opts.photoUrl) throw badRequest("Chụp ảnh tại cơ sở để kết thúc ca");
-  const today = D.todayVN();
-  const open = (await db.select().from(attendance).where(and(eq(attendance.userId, user.id), eq(attendance.date, today))))
+  const today = D.todayVN(now);
+  const cskh = isCskh(user);
+  const open = (await db.select().from(attendance).where(and(eq(attendance.userId, user.id), cskh && opts.attendanceId ? gte(attendance.date, D.addDays(today, -1)) : eq(attendance.date, today))))
     .filter((r) => !r.checkOutAt && (!opts.attendanceId || r.id === opts.attendanceId))
     .sort((a, b) => b.checkInAt.getTime() - a.checkInAt.getTime());
   if (!open.length) throw badRequest("Không có ca nào đang mở hôm nay");
+  if (cskh) {
+    const [rep] = await db.select({ at: shiftReports.submittedAt }).from(shiftReports).where(and(eq(shiftReports.userId, user.id), eq(shiftReports.date, open[0].date))).limit(1);
+    if (!rep || rep.at < open[0].checkInAt) throw badRequest("Ghi báo cáo cuối ca trước khi kết thúc ca");
+  }
   const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const acc = num(opts.accuracyM);
   const [row] = await db.update(attendance).set({
-    checkOutAt: new Date(), checkOutPhotoUrl: opts.photoUrl ?? null,
+    checkOutAt: now, checkOutPhotoUrl: opts.photoUrl ?? null,
     checkOutLat: num(opts.lat), checkOutLng: num(opts.lng), checkOutAccuracyM: acc === null ? null : Math.round(acc),
     checkOutAddress: opts.address?.trim().slice(0, 300) || null,
   }).where(eq(attendance.id, open[0].id)).returning();
