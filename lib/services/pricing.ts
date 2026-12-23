@@ -2,9 +2,9 @@
 // và lọc phòng chưa có đơn để báo giảm giá sát giờ. Chạy theo lịch cùng route /api/cron/cleaning (5 phút/lần).
 import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { DB } from "../db";
-import { bookings, pricingRules, properties, rooms, userPropertyAccess, users } from "../db/schema";
+import { bookings, pricingRules, pricingSlotDone, properties, rooms, userPropertyAccess, users } from "../db/schema";
 import { allowedPropertyIds, badRequest, forbidden, notFound, type SessionUser } from "../auth/access";
-import { kindOf } from "../auth/kinds";
+import { isCskh, kindOf } from "../auth/kinds";
 import * as D from "../domain";
 import * as P from "../domain/pricing";
 import { notifyUsers, type PushSender, defaultSender } from "./notify";
@@ -222,6 +222,84 @@ export async function hotlineRecipients(db: DB, propertyIds: string[]): Promise<
   return active.filter((u) => u.role === "ADMIN").map((u) => u.id);
 }
 
+/** Trang mở khi bấm thông báo giá: CSKH xử lý ở tab Công việc, người khác xem ở Quy tắc giá. */
+async function priceUrl(db: DB, ids: string[]): Promise<string> {
+  if (!ids.length) return "/gia";
+  const rows = await db.select({ role: users.role, position: users.position }).from(users).where(inArray(users.id, ids));
+  return rows.length && rows.every(isCskh) ? "/tasks" : "/gia";
+}
+
+// ---------- Việc giá của hotline (tab Công việc của CSKH) ----------
+
+export interface SlotDutyRow { propertyId: string; propertyName: string; total: number; empty: string[]; done: { by: string | null; at: Date } | null }
+export interface SlotDuty { rule: PricingRule; date: string; startAt: Date; rows: SlotDutyRow[]; pending: number }
+export interface PriceDuties {
+  /** Dịp lễ / mùa đã tới ngày báo, chưa xác nhận đổi giá */
+  events: PricingRule[];
+  /** Đã xác nhận, dịp chưa qua */
+  eventsDone: (PricingRule & { doneByName: string | null })[];
+  slots: SlotDuty[];
+  /** Khung sát giờ hôm nay chưa tới giờ báo */
+  later: { rule: PricingRule; checkAt: Date }[];
+  pending: number;
+}
+
+/** Khung giảm giá sát giờ của quy tắc đang trong giờ xử lý ở ngày `date` không: từ giờ báo tới hết khung bán. */
+function slotOpen(r: PricingRule, date: string, now: Date) {
+  if (r.kind !== "LAST_MINUTE" || !r.active || !r.slotStart || !r.slotEnd || !r.weekdays.includes(P.weekdayOf(date))) return false;
+  return now >= P.lastMinuteCheckAt(date, r.slotStart, r.hoursBefore) && now < P.slotWindow(date, r.slotStart, r.slotEnd).to;
+}
+
+/** Việc đổi giá OTA người trực cần làm lúc này. Khung qua đêm vẫn giữ tới sáng hôm sau nên xét cả ngày hôm qua. */
+export async function priceDuties(db: DB, user: SessionUser, now = new Date()): Promise<PriceDuties> {
+  if (!canViewPricing(user)) throw forbidden();
+  const today = D.todayVN(now);
+  const [rules, allowed] = await Promise.all([listPricingRules(db, user), allowedPropertyIds(db, user)]);
+  const due = rules.filter((r) => r.active && isEvent(r.kind) && r.startOn && r.endOn && r.endOn >= today && P.eventNotifyOn(r.startOn, r.notifyDaysBefore) <= today)
+    .sort((a, b) => (a.startOn! < b.startOn! ? -1 : 1));
+  const open = [D.addDays(today, -1), today].flatMap((date) => rules.filter((r) => slotOpen(r, date, now)).map((rule) => ({ rule, date })));
+  const marks = open.length
+    ? await db.select().from(pricingSlotDone).where(and(inArray(pricingSlotDone.ruleId, open.map((o) => o.rule.id)), gte(pricingSlotDone.date, D.addDays(today, -1))))
+    : [];
+  const who = [...new Set([...marks.map((m) => m.doneBy), ...due.map((r) => r.otaDoneBy)].filter((x): x is string => !!x))];
+  const names = new Map(who.length ? (await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, who))).map((u) => [u.id, u.name]) : []);
+  const slots: SlotDuty[] = [];
+  for (const { rule, date } of open) {
+    const scope = rule.propertyIds.length ? rule.propertyIds.filter((p) => allowed.includes(p)) : allowed;
+    if (!scope.length) continue;
+    const list = await emptyRoomsForSlot(db, date, rule.slotStart!, rule.slotEnd!, scope);
+    const hit = new Set(propertiesOverThreshold(list, rule.minEmptyPct).map((p) => p.propertyId));
+    const rows = list.flatMap((p): SlotDutyRow[] => {
+      const m = marks.find((x) => x.ruleId === rule.id && x.date === date && x.propertyId === p.propertyId);
+      if (!m && !hit.has(p.propertyId)) return [];
+      return [{ propertyId: p.propertyId, propertyName: p.propertyName, total: p.total, empty: p.empty.map((e) => e.name), done: m ? { by: names.get(m.doneBy) ?? null, at: m.doneAt } : null }];
+    });
+    if (rows.length) slots.push({ rule, date, startAt: P.vnTime(date, rule.slotStart!), rows, pending: rows.filter((r) => !r.done).length });
+  }
+  const events = due.filter((r) => !r.otaDoneAt);
+  return {
+    events,
+    eventsDone: due.filter((r) => r.otaDoneAt).map((r) => ({ ...r, doneByName: r.otaDoneBy ? names.get(r.otaDoneBy) ?? null : null })),
+    slots,
+    later: rules.filter((r) => r.kind === "LAST_MINUTE" && r.active && r.slotStart && r.weekdays.includes(P.weekdayOf(today)))
+      .map((rule) => ({ rule, checkAt: P.lastMinuteCheckAt(today, rule.slotStart!, rule.hoursBefore) })).filter((x) => x.checkAt > now),
+    pending: events.length + slots.reduce((n, s) => n + s.pending, 0),
+  };
+}
+
+/** Hotline xác nhận đã giảm giá OTA cho các cơ sở trong khung sát giờ của ngày `date` (done = false để bỏ xác nhận). */
+export async function markSlotDone(db: DB, user: SessionUser, ruleId: string, date: string, propertyIds: string[], done = true, now = new Date()) {
+  if (!canViewPricing(user)) throw forbidden();
+  const r = await visibleRule(db, user, ruleId);
+  if (!isDate(date) || !slotOpen(r, date, now)) throw badRequest("Khung giá này đã qua hoặc chưa tới giờ xử lý. Tải lại trang để xem việc hiện tại");
+  const allowed = await allowedPropertyIds(db, user);
+  const ids = [...new Set(propertyIds)];
+  if (!ids.length) throw badRequest("Chọn cơ sở đã giảm giá");
+  if (ids.some((p) => !allowed.includes(p) || (r.propertyIds.length > 0 && !r.propertyIds.includes(p)))) throw notFound("Không tìm thấy cơ sở");
+  if (done) await db.insert(pricingSlotDone).values(ids.map((propertyId) => ({ ruleId, propertyId, date, doneBy: user.id, doneAt: now }))).onConflictDoNothing();
+  else await db.delete(pricingSlotDone).where(and(eq(pricingSlotDone.ruleId, ruleId), eq(pricingSlotDone.date, date), inArray(pricingSlotDone.propertyId, ids)));
+}
+
 // ---------- Chạy theo lịch ----------
 
 export interface PricingRunResult {
@@ -255,14 +333,14 @@ export async function runPricingAlerts(db: DB, now = new Date(), sender: PushSen
       if (today < notifyOn) continue;
       const days = D.diffDays(startOn, today);
       const when = days > 0 ? `Còn ${days} ngày tới dịp (${P.rangeText(startOn, r.endOn!)}).` : `Đang trong dịp (${P.rangeText(startOn, r.endOn!)}).`;
-      const body = `${when} ${P.eventChangeText(r)}. Áp dụng: ${await scopeText(db, r.propertyIds)}. Tăng xong thì bấm "Đã tăng giá trên OTA".`;
+      const body = `${when} ${P.eventChangeText(r)}. Áp dụng: ${await scopeText(db, r.propertyIds)}. Đổi giá xong thì bấm xác nhận trong app.`;
       const to = await hotlineRecipients(db, r.propertyIds);
       if (!r.notifiedAt) {
-        const n = await notifyUsers(db, to, { key: `pricing:event:${r.id}:${startOn}`, title: `Tăng giá OTA: ${r.name}`, body, url: "/gia" }, sender);
+        const n = await notifyUsers(db, to, { key: `pricing:event:${r.id}:${startOn}`, title: `Tăng giá OTA: ${r.name}`, body, url: await priceUrl(db, to) }, sender);
         await db.update(pricingRules).set({ notifiedAt: now }).where(eq(pricingRules.id, r.id));
         out.eventNotices += n.notified;
       } else if (!r.otaDoneAt && days <= 1 && days >= 0) {
-        const n = await notifyUsers(db, to, { key: `pricing:event-remind:${r.id}:${startOn}`, title: `Chưa tăng giá OTA: ${r.name}`, body, url: "/gia", urgent: true }, sender);
+        const n = await notifyUsers(db, to, { key: `pricing:event-remind:${r.id}:${startOn}`, title: `Chưa tăng giá OTA: ${r.name}`, body, url: await priceUrl(db, to), urgent: true }, sender);
         out.eventReminders += n.notified;
       }
     }
@@ -278,9 +356,10 @@ export async function runPricingAlerts(db: DB, now = new Date(), sender: PushSen
     const floor = r.floorPrice ? `, không dưới ${r.floorPrice}k` : "";
     const label = r.slotLabel || r.name;
     const body = `Giảm ${String(r.discountPct).replace(".", ",")}%${floor} cho phòng còn trống: ${lines.join("; ")}.`;
+    const to = await hotlineRecipients(db, list.map((p) => p.propertyId));
     const n = await notifyUsers(
-      db, await hotlineRecipients(db, list.map((p) => p.propertyId)),
-      { key: `pricing:lm:${r.id}:${today}`, title: `${label} ${r.slotStart} hôm nay còn trống`, body, url: "/gia", urgent: true }, sender,
+      db, to,
+      { key: `pricing:lm:${r.id}:${today}`, title: `${label} ${r.slotStart} hôm nay còn trống`, body, url: await priceUrl(db, to), urgent: true }, sender,
     );
     out.lastMinuteNotices += n.notified;
   }

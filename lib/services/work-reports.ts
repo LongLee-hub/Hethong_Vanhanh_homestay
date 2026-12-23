@@ -27,6 +27,13 @@ export const isCskhDayShift = (d: Date) => {
   return h >= CSKH_DAY_START_H && h < CSKH_DAY_END_H;
 };
 
+/** Giờ bắt đầu ca CSKH đang diễn ra. */
+export function cskhShiftStart(now: Date): Date {
+  const h = new Date(now.getTime() + 7 * 3600_000).getUTCHours();
+  const day = h < CSKH_DAY_START_H ? D.addDays(D.todayVN(now), -1) : D.todayVN(now);
+  return new Date(`${day}T${isCskhDayShift(now) ? "08" : "17"}:00:00+07:00`);
+}
+
 // ---------- Phiếu kiểm phòng 100 điểm (tài liệu đào tạo buồng phòng) ----------
 export const INSPECTION_ITEMS = [
   { key: "bed", label: "Giường", max: 20 },

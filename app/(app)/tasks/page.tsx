@@ -8,6 +8,9 @@ import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { listTasks } from "@/lib/services/tasks";
 import { staffForProperties, visibleProperties } from "@/lib/queries";
+import { isCskh } from "@/lib/auth/kinds";
+import { OpenDetailsButton } from "@/components/OpenDetailsButton";
+import { CskhDuty } from "./cskh-duty";
 import { ActionForm } from "@/components/ActionForm";
 import { PhotoInput } from "@/components/PhotoInput";
 import { checklistAction, createTaskAction, taskPhotoAction, taskStatusAction } from "../actions";
@@ -16,11 +19,13 @@ const TYPE = { CLEANING: "Dọn phòng", CHECKIN: "Check-in", CHECKOUT: "Check-o
 const STATUS = { TODO: "Cần làm", IN_PROGRESS: "Đang làm", DONE: "Hoàn thành", CANCELLED: "Đã hủy" };
 const fmt = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ").split(" ").map((x, i) => (i ? x : D.formatDateVN(x))).join(" ");
 
-export default async function Tasks() {
+export default async function Tasks({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
   if (!can(user, "workTask")) return <NoAccess />;
   if (user.role === "HOUSEKEEPER") redirect("/don-dep");
   const db = getDb();
+  // CSKH: việc giá OTA và sự cố trong ca lên đầu. Admin xem thử bằng ?v=cskh.
+  const duty = isCskh(user) || (user.role === "ADMIN" && (await searchParams).v === "cskh");
   const props = await visibleProperties(db, user);
   const name = Object.fromEntries(props.map((p) => [p.id, p.name]));
   const since = new Date(Date.now() - 7 * 86400_000);
@@ -31,23 +36,25 @@ export default async function Tasks() {
   const dayOf = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
   // Thứ tự: việc mở hạn hôm nay → việc mở sắp tới → việc mở quá hạn từ ngày trước (mới trước) → việc đã xong (mới trước)
   const group = (t: (typeof all)[number]) => (t.status === "DONE" ? 3 : dayOf(t.dueAt) === today ? 0 : dayOf(t.dueAt) > today ? 1 : 2);
-  const list = all.filter((t) => t.type !== "CLEANING").sort((a, b) => group(a) - group(b)
+  const list = all.filter((t) => t.type !== "CLEANING" && !(duty && t.type === "BAD_REVIEW")).sort((a, b) => group(a) - group(b)
     || (group(a) <= 1 ? a.dueAt.getTime() - b.dueAt.getTime() : b.dueAt.getTime() - a.dueAt.getTime()));
   const cls = list.length ? await db.select().from(checklistResults).where(inArray(checklistResults.taskId, list.map((t) => t.id))) : [];
   const staff = await staffForProperties(db, props.map((p) => p.id));
   const now = new Date();
   return (
     <>
-      <div className="topbar"><h1>Công việc</h1></div>
+      <div className={duty ? "topbar ck-top" : "topbar"}><h1>Công việc</h1>{duty && <OpenDetailsButton target="ghi-su-co">Ghi sự cố</OpenDetailsButton>}</div>
+      {duty && <CskhDuty db={db} user={user} />}
+      {duty && <h2 className="section-title">Việc khác</h2>}
       <div className="stack">
-        <section className="panel row">
+        {!duty && <section className="panel row">
           <div>
             <b>Việc dọn phòng nằm ở tab Dọn phòng</b>
             <p className="small muted" style={{ margin: 0 }}>{cleaningOpen ? `Còn ${cleaningOpen} lượt dọn chưa xong. ` : ""}Tab Dọn phòng hiện đúng các phòng cần dọn hôm nay, kèm checklist chụp ảnh.</p>
           </div>
           <span className="spacer" />
           <a className="btn primary sm" href="/don-dep">Mở Dọn phòng</a>
-        </section>
+        </section>}
         {list.map((t) => {
           const cl = cls.find((c) => c.taskId === t.id)?.results as { item: string; done: boolean }[] | undefined;
           const overdue = ["TODO", "IN_PROGRESS"].includes(t.status) && t.dueAt < now;
@@ -86,7 +93,8 @@ export default async function Tasks() {
       </div>
       {can(user, "assignTask") && (
         <section className="panel" style={{ marginTop: 16 }}>
-          <header><h2>Giao việc</h2></header>
+          <details open={!duty} className="fold">
+          <summary><h2>Giao việc</h2>{duty && <span className="muted small">Bấm để mở biểu mẫu</span>}</summary>
           <ActionForm action={createTaskAction} submit="Giao việc" okText="Đã giao">
             <label className="field full"><span>Tên việc</span><input type="text" name="title" id="title" required /></label>
             <label className="field"><span>Loại</span><select name="type" id="type">{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -97,6 +105,7 @@ export default async function Tasks() {
             <label className="field"><span>Lặp lại</span><select name="recurrenceRule" id="recurrenceRule"><option value="">Không</option>{[1, 5, 10, 15, 20, 25].map((d) => <option key={d} value={`monthly:${d}`}>Hằng tháng, ngày {d}</option>)}</select></label>
             <label className="field full"><span>Mô tả</span><textarea name="description" id="description" /></label>
           </ActionForm>
+          </details>
         </section>
       )}
     </>

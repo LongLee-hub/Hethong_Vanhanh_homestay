@@ -1,6 +1,6 @@
 "use client";
 // Form gọi server action, hiển thị lỗi nghiệp vụ trả về.
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 type State = { ok: boolean; error?: string; info?: string } | null;
 
@@ -16,6 +16,15 @@ export function ActionForm({ action, children, submit, className, okText, submit
   confirmText?: string;
 }) {
   const [state, run, pending] = useActionState(action, null);
+  // Trang mới về cùng kết quả lưu đôi khi không được vẽ lại (React chờ mãi một phần đã tải xong): nút kẹt ở "Đang lưu…"
+  // dù dữ liệu đã lưu. Trong lúc chờ, cập nhật nhẹ một trạng thái theo nhịp để React vẽ tiếp.
+  const [, tick] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  useEffect(() => {
+    if (!pending) return;
+    timer.current = setInterval(() => tick((n) => n + 1), 400);
+    return () => clearInterval(timer.current);
+  }, [pending]);
   return (
     <form
       action={run}

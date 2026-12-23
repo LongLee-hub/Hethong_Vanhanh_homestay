@@ -9,9 +9,10 @@ import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
 import * as P from "../lib/domain/pricing";
 import {
-  canEditPricing, canViewPricing, createPricingRule, deletePricingRule, emptyRoomsForSlot, hotlineRecipients, listPricingRules, markOtaDone,
+  canEditPricing, canViewPricing, createPricingRule, deletePricingRule, emptyRoomsForSlot, hotlineRecipients, listPricingRules, markOtaDone, markSlotDone, priceDuties,
   runPricingAlerts, updatePricingRule,
 } from "../lib/services/pricing";
+import { cskhShiftStart } from "../lib/services/work-reports";
 
 let db: DB;
 const admin: SessionUser = { id: "a", name: "Admin", role: "ADMIN" };
@@ -136,5 +137,57 @@ describe("nhắc tăng giá OTA", () => {
     const [moved] = await db.select().from(schema.pricingRules).where(eq(schema.pricingRules.id, r.id));
     expect([moved.notifiedAt, moved.otaDoneAt]).toEqual([null, null]);
     await expect(markOtaDone(db, cleaner, r.id)).rejects.toThrow();
+  });
+});
+
+describe("việc giá của hotline (tab Công việc CSKH)", () => {
+  const toan: SessionUser = { id: "k2", name: "Toàn", role: "MANAGER", position: "CSKH" };
+  it("khung sát giờ hiện từ giờ báo tới hết khung, xác nhận theo từng cơ sở và từng ngày", async () => {
+    await db.update(schema.pricingRules).set({ active: false });
+    await db.insert(schema.users).values({ id: "k2", name: "Toàn", role: "MANAGER", position: "CSKH", passwordHash: "x" });
+    await db.insert(schema.userPropertyAccess).values(["KT", "VP"].map((propertyId) => ({ userId: "k2", propertyId })));
+    const r = await createPricingRule(db, admin, { kind: "LAST_MINUTE", name: "Qua đêm", propertyIds: [], slotStart: "21:00", slotEnd: "09:00", hoursBefore: 2, discountPct: 10, floorPrice: 249 });
+    const early = await priceDuties(db, toan, at(`${D0}T10:00:00`));
+    expect(early.slots).toEqual([]);
+    expect(early.later).toHaveLength(1);
+    const t = at(`${D0}T19:30:00`);
+    const a = await priceDuties(db, toan, t);
+    expect(a.slots[0].rows.map((x) => [x.propertyId, x.empty, x.done])).toEqual([["KT", ["K102"], null], ["VP", ["V101"], null]]);
+    expect(a.pending).toBe(2);
+    await markSlotDone(db, toan, r.id, D0, ["KT"], true, t);
+    await markSlotDone(db, toan, r.id, D0, ["KT"], true, t); // bấm hai lần không lỗi
+    // Qua nửa đêm vẫn là khung của ngày D0; hết khung thì tự hết việc
+    const b = await priceDuties(db, toan, at("2027-03-11T01:00:00"));
+    expect(b.pending).toBe(1);
+    expect(b.slots[0]).toMatchObject({ date: D0, pending: 1 });
+    expect(b.slots[0].rows[0].done).toMatchObject({ by: "Toàn" });
+    await markSlotDone(db, toan, r.id, D0, ["KT"], false, t);
+    expect((await priceDuties(db, toan, t)).pending).toBe(2);
+    expect((await priceDuties(db, toan, at("2027-03-11T09:00:00"))).slots).toEqual([]);
+    await expect(markSlotDone(db, toan, r.id, D0, ["KT"], true, at("2027-03-11T09:00:00"))).rejects.toThrow(/đã qua/);
+    await expect(markSlotDone(db, mgr, r.id, D0, ["VP"], true, t)).rejects.toThrow(); // cơ sở không được giao
+    await expect(markSlotDone(db, cleaner, r.id, D0, ["KT"], true, t)).rejects.toThrow();
+    await db.delete(schema.userPropertyAccess).where(eq(schema.userPropertyAccess.userId, "k2"));
+    await db.insert(schema.userPropertyAccess).values({ userId: "k2", propertyId: "KT" });
+    await deletePricingRule(db, admin, r.id);
+  });
+
+  it("dịp lễ tới ngày báo thì thành việc, xác nhận thì chuyển sang đã đổi; CSKH bấm thông báo mở tab Công việc", async () => {
+    const r = await createPricingRule(db, admin, { kind: "HOLIDAY", name: "Lễ thử", propertyIds: [], startOn: "2028-01-20", endOn: "2028-01-21", nightPct: 10 });
+    expect((await priceDuties(db, toan, at("2028-01-05T09:00:00"))).pending).toBe(0);
+    const t = at("2028-01-06T09:00:00");
+    expect((await priceDuties(db, toan, t)).events.map((e) => e.id)).toEqual([r.id]);
+    await runPricingAlerts(db, t, null);
+    const [n] = await db.select().from(schema.notifications).where(and(eq(schema.notifications.userId, "k2"), like(schema.notifications.key, `pricing:event:${r.id}%`)));
+    expect(n.url).toBe("/tasks");
+    await markOtaDone(db, toan, r.id);
+    const d = await priceDuties(db, toan, t);
+    expect([d.pending, d.eventsDone[0].doneByName]).toEqual([0, "Toàn"]);
+  });
+
+  it("giờ bắt đầu ca đang trực", () => {
+    expect(cskhShiftStart(at(`${D0}T09:00:00`))).toEqual(at(`${D0}T08:00:00`));
+    expect(cskhShiftStart(at(`${D0}T23:00:00`))).toEqual(at(`${D0}T17:00:00`));
+    expect(cskhShiftStart(at("2027-03-11T03:00:00"))).toEqual(at(`${D0}T17:00:00`));
   });
 });

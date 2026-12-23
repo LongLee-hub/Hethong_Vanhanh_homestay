@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/server";
 import { dayVN, hmVN } from "@/lib/services/cleaning";
 import { canViewCskhHome, guestFlow, openReviews, SOON_MIN, type ArrivalRow, type DepartureRow, type OpenReview } from "@/lib/services/cskh-home";
 import { guestsToCall } from "@/lib/services/guest-returns";
+import { priceDuties } from "@/lib/services/pricing";
 import { myNotifications } from "@/lib/services/notify";
 import { LATE_PREFIX } from "@/lib/services/supervisor";
 import { isCskhDayShift, listIncidents } from "@/lib/services/work-reports";
@@ -116,7 +117,7 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
   // Tính từ lịch sử 180 ngày nên tải sau, không giữ cả trang lại
   const calls = guestsToCall(db, user, only, CALLS_SHOWN, now);
   calls.catch(() => {});
-  const [flow, reviews, open, notes] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now), myNotifications(db, user, { unreadOnly: true, limit: 50 })]);
+  const [flow, reviews, open, notes, price] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now), myNotifications(db, user, { unreadOnly: true, limit: 50 }), priceDuties(db, user, now)]);
   // Phòng có thể trễ do giám sát buồng phòng báo sang trong ngày
   const lateNotes = notes.filter((n) => n.key.startsWith(LATE_PREFIX) && dayVN(n.createdAt) === today);
   const incidents = open.filter((i) => ids.includes(i.propertyId)).length;
@@ -157,6 +158,10 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
             </li>
           ))}</ul>
         </section>
+      )}
+
+      {price.pending > 0 && (
+        <Link className="ck-price" href={user.role === "ADMIN" ? "/tasks?v=cskh#gia" : "/tasks#gia"}><b>{price.pending} việc đổi giá OTA cần làm</b><span>Mở Công việc</span></Link>
       )}
 
       <nav className="ck-queue" aria-label="Việc cần làm">
