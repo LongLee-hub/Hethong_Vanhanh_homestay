@@ -180,6 +180,8 @@ export const bookings = pgTable(
     rentalType: text("rental_type"), // type_rental của Dayladau; null = thuê theo đêm
     transferProofUrl: text("transfer_proof_url"),
     rawPayload: jsonb("raw_payload"),
+    // DB còn cột guest_id tự tính từ raw_payload (migration 0038). Không khai ở đây vì có chỗ đọc cả dòng rồi ghi lại,
+    // mà Postgres không cho ghi vào cột tự tính. Đọc qua GUEST_ID ở lib/services/guest-returns.ts.
     createdById: text("created_by_id"),
     lastSyncedAt: ts("last_synced_at"),
   },

@@ -274,6 +274,13 @@
       "when": 1797292800000,
       "tag": "0037_pricing_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797379200000,
+      "tag": "0038_booking_guest_id",
+      "breakpoints": true
     }
   ]
 }

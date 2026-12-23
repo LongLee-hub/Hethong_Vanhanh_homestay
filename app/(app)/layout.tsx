@@ -6,6 +6,7 @@ import { MobileNav } from "@/components/MobileNav";
 import { Logo } from "@/components/Logo";
 import { kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { canViewPricing } from "@/lib/services/pricing";
+import { canViewReturns } from "@/lib/services/guest-returns";
 
 // 4 mục đặt trên thanh tab dưới của điện thoại, theo việc mỗi vai trò mở nhiều nhất; còn lại nằm trong "Thêm".
 const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
@@ -30,6 +31,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
     ["/bookings", "Đặt phòng", can(user, "viewBookings") && !isManager],
     ["/orders", "Phân tích đơn", can(user, "viewBookingAmounts") && !isManager],
+    // Có danh sách tên khách: chỉ Admin và CSKH
+    ["/khach-quay-lai", "Khách quay lại", canViewReturns(user)],
     ["/expenses", "Chi phí", can(user, "viewFinance")],
     ["/settlements", "Quyết toán", can(user, "viewFee")],
     ["/payouts", "Payout", can(user, "viewFee")],
