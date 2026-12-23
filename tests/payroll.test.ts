@@ -94,14 +94,17 @@ describe("tính lương", () => {
 
 describe("chấm công theo ca", () => {
   it("buồng phòng phải có ảnh; mỗi ca mỗi ngày một lần; cơ sở khác thì tính ca hỗ trợ", async () => {
+    const am = new Date(`${D.todayVN()}T08:00:00+07:00`);
+    const pm = new Date(`${D.todayVN()}T17:30:00+07:00`);
     await expect(clockIn(db, hk2, { propertyId: "KT", shift: "MORNING" })).rejects.toThrow(/Chụp ảnh/);
     await expect(clockIn(db, hk2, { propertyId: "KHONG-CO", shift: "MORNING", photoUrl: "loci-photos/attendance/x.jpg" })).rejects.toMatchObject({ status: 404 });
     // Sang cơ sở không được giao: vào được, luôn ghi là ca hỗ trợ
-    const sup = await clockIn(db, hk2, { propertyId: "VP", shift: "EVENING", photoUrl: "loci-photos/attendance/x.jpg" });
+    const sup = await clockIn(db, hk2, { propertyId: "VP", photoUrl: "loci-photos/attendance/x.jpg" }, pm);
+    expect(sup.shift).toBe("EVENING");
     expect(sup.support).toBe(true);
-    const row = await clockIn(db, hk2, { propertyId: "KT", shift: "MORNING", photoUrl: "loci-photos/attendance/a.jpg", lat: 21.0012, lng: 105.8201, accuracyM: 12.4 });
+    const row = await clockIn(db, hk2, { propertyId: "KT", shift: "MORNING", photoUrl: "loci-photos/attendance/a.jpg", lat: 21.0012, lng: 105.8201, accuracyM: 12.4 }, am);
     expect(row).toMatchObject({ shift: "MORNING", date: D.todayVN(), lat: 21.0012, lng: 105.8201, accuracyM: 12, support: false });
-    await expect(clockIn(db, hk2, { propertyId: "KT", shift: "MORNING", photoUrl: "loci-photos/attendance/b.jpg" })).rejects.toThrow(/đã vào ca/);
+    await expect(clockIn(db, hk2, { propertyId: "KT", shift: "EVENING", photoUrl: "loci-photos/attendance/b.jpg" }, am)).rejects.toThrow(/đã vào ca sáng/);
     await clockIn(db, hk2, { propertyId: "KT", shift: "OVERTIME", photoUrl: "loci-photos/attendance/c.jpg" });
     // Kết thúc ca: buồng phòng bắt buộc có ảnh, lưu tọa độ lúc chụp
     await expect(clockOut(db, hk2)).rejects.toThrow(/kết thúc ca/);
@@ -111,6 +114,15 @@ describe("chấm công theo ca", () => {
     await clockOut(db, hk2, { photoUrl: "loci-photos/attendance/out2.jpg" });
     await clockOut(db, hk2, { photoUrl: "loci-photos/attendance/out3.jpg" });
     await expect(clockOut(db, hk2, { photoUrl: "loci-photos/attendance/out4.jpg" })).rejects.toThrow(/Không có ca/);
+  });
+
+  it("ca xếp theo giờ vào ca thật ở Việt Nam, không theo ca người dùng gửi lên", async () => {
+    expect(D.shiftAt(new Date("2026-12-23T00:00:00+07:00"))).toBe("MORNING");
+    expect(D.shiftAt(new Date("2026-12-23T11:59:59+07:00"))).toBe("MORNING");
+    expect(D.shiftAt(new Date("2026-12-23T12:00:00+07:00"))).toBe("EVENING");
+    expect(D.shiftAt(new Date("2026-12-23T23:58:00+07:00"))).toBe("EVENING");
+    const r = await clockIn(db, hk1, { propertyId: "VP", shift: "MORNING", photoUrl: "loci-photos/attendance/d.jpg" }, new Date("2026-12-23T23:58:00+07:00"));
+    expect(r).toMatchObject({ shift: "EVENING", date: "2026-12-23" });
   });
 
   it("ảnh chấm công: chính chủ và admin xem được, người khác thì không", async () => {

@@ -64,3 +64,8 @@ export function eachDay(from: ISODate, to: ISODate): ISODate[] {
 export function todayVN(now: Date = new Date()): ISODate {
   return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
+
+/** Ca theo giờ thật lúc vào ca (giờ Việt Nam): trước 12:00 trưa là ca sáng, từ 12:00 trưa là ca tối. */
+export function shiftAt(at: Date): "MORNING" | "EVENING" {
+  return new Date(at.getTime() + 7 * 3600_000).getUTCHours() < 12 ? "MORNING" : "EVENING";
+}

@@ -123,8 +123,8 @@ export async function clockAction(_: State, f: FormData): Promise<State> {
       else await clockOut(db, user, out);
       return;
     }
-    const shift = String(f.get("shift") || "MORNING");
-    if (shift !== "MORNING" && shift !== "EVENING" && shift !== "OVERTIME") throw badRequest("Chọn ca làm");
+    // Ca sáng hay ca tối do service xếp theo giờ vào ca thật; form chỉ quyết định có phải tăng ca không
+    const shift = f.get("shift") === "OVERTIME" ? "OVERTIME" as const : undefined;
     // Buồng phòng bắt buộc có ảnh; service kiểm tra lại, ở đây chặn sớm để khỏi tải ảnh vô ích khi thiếu
     if (user.role === "HOUSEKEEPER" && !file) throw badRequest("Chụp ảnh tại cơ sở để vào ca");
     await clockIn(db, user, {

@@ -34,7 +34,7 @@ function Proof({ photo, lat, lng, acc, address }: { photo: string | null; lat: n
 }
 
 const SHIFTS: Shift[] = ["MORNING", "EVENING", "OVERTIME"];
-const SHIFT_HINT: Record<Shift, string> = { MORNING: "Tính 1 công sáng", EVENING: "Tính 1 công tối", OVERTIME: "Tính theo lần" };
+const SHIFT_HINT: Record<Shift, string> = { MORNING: "Theo giờ vào ca, trước 12:00 trưa", EVENING: "Theo giờ vào ca, từ 12:00 trưa", OVERTIME: "Tính theo lần" };
 
 export default async function Attendance({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();

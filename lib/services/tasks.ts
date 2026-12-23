@@ -295,6 +295,7 @@ export interface ClockInInput {
   propertyId: string;
   /** Ca hỗ trợ: sang dọn cơ sở khác. Vào ca ở cơ sở không được giao thì luôn tính là ca hỗ trợ. */
   support?: boolean;
+  /** Chỉ "OVERTIME" (tăng ca) có tác dụng. Ca sáng hay ca tối luôn xếp theo giờ vào ca thật, không theo người bấm chọn. */
   shift?: "MORNING" | "EVENING" | "OVERTIME";
   photoUrl?: string;
   lat?: number | null;
@@ -305,9 +306,9 @@ export interface ClockInInput {
 }
 
 /** Vào ca. Buồng phòng bắt buộc có ảnh chụp tại chỗ (đã in ngày giờ, cơ sở, tọa độ). Mỗi người mỗi ngày mỗi ca một lần. */
-export async function clockIn(db: DB, user: SessionUser, i: ClockInInput) {
+export async function clockIn(db: DB, user: SessionUser, i: ClockInInput, now = new Date()) {
   requirePermission(user, "clock");
-  const shift = i.shift ?? "MORNING";
+  const shift = i.shift === "OVERTIME" ? "OVERTIME" : D.shiftAt(now);
   let support = !!i.support;
   if (!(await allowedPropertyIds(db, user)).includes(i.propertyId)) {
     // Buồng phòng được vào ca hỗ trợ ở cơ sở đang hoạt động bất kỳ; vai trò khác chỉ chấm ở cơ sở được giao
@@ -316,14 +317,14 @@ export async function clockIn(db: DB, user: SessionUser, i: ClockInInput) {
     support = true;
   }
   if (user.role === "HOUSEKEEPER" && !i.photoUrl) throw badRequest("Chụp ảnh tại cơ sở để vào ca");
-  const today = D.todayVN();
+  const today = D.todayVN(now);
   const [ex] = await db.select().from(attendance).where(and(eq(attendance.userId, user.id), eq(attendance.date, today), eq(attendance.shift, shift))).limit(1);
-  if (ex) throw badRequest("Hôm nay đã vào ca này rồi");
+  if (ex) throw badRequest(`Hôm nay đã vào ca ${{ MORNING: "sáng", EVENING: "tối", OVERTIME: "tăng ca" }[shift]} rồi`);
   const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const [row] = await db
     .insert(attendance)
     .values({
-      userId: user.id, propertyId: i.propertyId, date: today, shift, support, checkInAt: new Date(), photoUrl: i.photoUrl,
+      userId: user.id, propertyId: i.propertyId, date: today, shift, support, checkInAt: now, photoUrl: i.photoUrl,
       lat: num(i.lat), lng: num(i.lng), accuracyM: num(i.accuracyM) === null ? null : Math.round(i.accuracyM!),
       checkInAddress: i.address?.trim().slice(0, 300) || null,
     })

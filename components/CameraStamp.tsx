@@ -5,6 +5,7 @@
 // Dùng cho cả vào ca và kết thúc ca (mode="out": cơ sở, ca đã cố định theo ca đang mở, dấu in ghi "Kết thúc ca").
 // Máy không mở được camera trực tiếp (trình duyệt cũ, bị chặn quyền) thì dùng ô chụp ảnh của điện thoại, vẫn in dấu như trên.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shiftAt } from "@/lib/domain/dates";
 import css from "./CameraStamp.module.css";
 
 export type StampProperty = { id: string; name: string; address: string | null };
@@ -83,15 +84,19 @@ export function drawStamp(ctx: CanvasRenderingContext2D, w: number, h: number, a
 export function CameraStamp({ properties, userName, shifts, name = "photo", mode = "in" }: {
   properties: StampProperty[];
   userName: string;
-  /** Các ca còn vào được hôm nay. */
+  /** Các ca còn vào được hôm nay. Ca sáng/tối chỉ hiện ca đúng với giờ hiện tại, người dùng không tự chọn. */
   shifts: { value: string; label: string; hint?: string }[];
   name?: string;
   /** "out": ảnh kết thúc ca; cơ sở và ca cố định theo ca đang mở nên không hiện ô chọn. */
   mode?: StampMode;
 }) {
   const fixed = mode === "out";
-  const [shift, setShift] = useState(shifts[0]?.value ?? "MORNING");
-  const shiftLabel = shifts.find((x) => x.value === shift)?.label ?? "";
+  const [now, setNow] = useState(() => new Date());
+  const [overtime, setOvertime] = useState(false);
+  const usable = fixed ? shifts : shifts.filter((x) => x.value === "OVERTIME" || x.value === shiftAt(now));
+  const current = usable.find((x) => (x.value === "OVERTIME") === overtime) ?? usable[0];
+  const shift = current?.value ?? "";
+  const shiftLabel = current?.label ?? "";
   const [propertyId, setPropertyId] = useState(properties[0]?.id ?? "");
   const place = properties.find((p) => p.id === propertyId);
   const [geo, setGeo] = useState<Geo>(null);
@@ -100,7 +105,6 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
   const [addrLoading, setAddrLoading] = useState(false);
   const lookedUp = useRef<{ lat: number; lng: number } | null>(null);
   const pending = useRef<Promise<string | null> | null>(null);
-  const [now, setNow] = useState(() => new Date());
   const [live, setLive] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [camError, setCamError] = useState<string | null>(null);
@@ -274,9 +278,10 @@ export function CameraStamp({ properties, userName, shifts, name = "photo", mode
       ) : (<>
       <fieldset className={css.shifts}>
         <legend>Ca làm</legend>
-        {shifts.map((x) => (
+        {!usable.length && <span className="small muted">Buổi này đã chấm đủ ca.</span>}
+        {usable.map((x) => (
           <label key={x.value} className={css.shift} aria-checked={shift === x.value}>
-            <input type="radio" name="shift" value={x.value} checked={shift === x.value} onChange={() => { setShift(x.value); if (shot) retake(); }} />
+            <input type="radio" name="shift" value={x.value} checked={shift === x.value} onChange={() => { setOvertime(x.value === "OVERTIME"); if (shot) retake(); }} />
             <b>{x.label}</b>{x.hint && <span className="small muted">{x.hint}</span>}
           </label>
         ))}
