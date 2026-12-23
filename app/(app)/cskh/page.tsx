@@ -1,4 +1,4 @@
-// Trang chính của CSKH: việc trong ca trên một màn. Khách nhận và trả phòng, sự cố đang mở, đánh giá thấp, khách quen cần gọi, báo cáo cuối ca.
+// Trang chính của CSKH: việc trong ca trên một màn. Khách nhận và trả phòng, sự cố đang mở, đánh giá thấp, khách quen cần gọi. Báo cáo cuối ca nằm ở Chấm công, ghi lúc kết thúc ca.
 // Không hiện số tiền (CSKH không xem tiền). Admin mở được để xem CSKH thấy gì.
 import { Suspense } from "react";
 import Link from "next/link";
@@ -16,7 +16,8 @@ import { priceDuties } from "@/lib/services/pricing";
 import { myNotifications } from "@/lib/services/notify";
 import { LATE_PREFIX } from "@/lib/services/supervisor";
 import { isCskhDayShift, listIncidents } from "@/lib/services/work-reports";
-import { IncidentPanel, propsAndRooms, ShiftReportPanel } from "../bao-cao-cong-viec/panels";
+import { lastHandover, openCskhShift } from "@/lib/services/cskh-shift";
+import { IncidentPanel, propsAndRooms } from "../bao-cao-cong-viec/panels";
 import { markReadAction } from "../don-dep/actions";
 import { resolveReviewAction } from "./actions";
 
@@ -117,7 +118,7 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
   // Tính từ lịch sử 180 ngày nên tải sau, không giữ cả trang lại
   const calls = guestsToCall(db, user, only, CALLS_SHOWN, now);
   calls.catch(() => {});
-  const [flow, reviews, open, notes, price] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now), myNotifications(db, user, { unreadOnly: true, limit: 50 }), priceDuties(db, user, now)]);
+  const [flow, reviews, open, notes, price, shift, handover] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now), myNotifications(db, user, { unreadOnly: true, limit: 50 }), priceDuties(db, user, now), openCskhShift(db, user, now), lastHandover(db, user, now)]);
   // Phòng có thể trễ do giám sát buồng phòng báo sang trong ngày
   const lateNotes = notes.filter((n) => n.key.startsWith(LATE_PREFIX) && dayVN(n.createdAt) === today);
   const incidents = open.filter((i) => ids.includes(i.propertyId)).length;
@@ -157,6 +158,18 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
               <form action={markReadAction}><input type="hidden" name="id" value={n.id} /><button className="btn sm" aria-label={`Đã xem: ${n.title}`}>Đã xem</button></form>
             </li>
           ))}</ul>
+        </section>
+      )}
+
+      {user.role !== "ADMIN" && (
+        <p className="ck-clock">{shift ? <>Vào ca lúc {hmVN(shift.checkInAt)}. <Link href="/attendance">Kết thúc ca, ghi báo cáo</Link></> : <>Bạn chưa vào ca. <Link href="/attendance">Chấm công vào ca</Link></>}</p>
+      )}
+
+      {handover && (
+        <section className="ck-hand" aria-label="Bàn giao từ ca trước">
+          <b>Bàn giao từ ca trước</b> <span className="small muted">{handover.by}, {hmVN(handover.at)}</span>
+          <p>{handover.text}</p>
+          {handover.unfinished && <p>Chưa xong: {handover.unfinished}</p>}
         </section>
       )}
 
@@ -208,7 +221,6 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
           </section>
         </div>
 
-        <div className="ck-shift"><ShiftReportPanel db={db} user={user} position="CSKH" props={props} /></div>
       </div>
     </>
   );
