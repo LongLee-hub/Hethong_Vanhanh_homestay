@@ -12,8 +12,11 @@ import { requireUser } from "@/lib/server";
 import { dayVN, hmVN } from "@/lib/services/cleaning";
 import { canViewCskhHome, guestFlow, openReviews, SOON_MIN, type ArrivalRow, type DepartureRow, type OpenReview } from "@/lib/services/cskh-home";
 import { guestsToCall } from "@/lib/services/guest-returns";
+import { myNotifications } from "@/lib/services/notify";
+import { LATE_PREFIX } from "@/lib/services/supervisor";
 import { isCskhDayShift, listIncidents } from "@/lib/services/work-reports";
 import { IncidentPanel, propsAndRooms, ShiftReportPanel } from "../bao-cao-cong-viec/panels";
+import { markReadAction } from "../don-dep/actions";
 import { resolveReviewAction } from "./actions";
 
 const FLOW_SHOWN = 10;
@@ -113,7 +116,9 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
   // Tính từ lịch sử 180 ngày nên tải sau, không giữ cả trang lại
   const calls = guestsToCall(db, user, only, CALLS_SHOWN, now);
   calls.catch(() => {});
-  const [flow, reviews, open] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now)]);
+  const [flow, reviews, open, notes] = await Promise.all([guestFlow(db, user, ids, now), openReviews(db, user, ids, now), listIncidents(db, user, { openOnly: true }, now), myNotifications(db, user, { unreadOnly: true, limit: 50 })]);
+  // Phòng có thể trễ do giám sát buồng phòng báo sang trong ngày
+  const lateNotes = notes.filter((n) => n.key.startsWith(LATE_PREFIX) && dayVN(n.createdAt) === today);
   const incidents = open.filter((i) => ids.includes(i.propertyId)).length;
   const href = (o: { p?: string | null; x?: boolean }) => {
     const q = new URLSearchParams();
@@ -141,6 +146,17 @@ export default async function CskhHome({ searchParams }: { searchParams: Promise
           <Link className="chip" aria-pressed={!only} href={href({ p: null })}>Tất cả cơ sở</Link>
           {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === only} href={href({ p: p.id })}>{p.name}</Link>)}
         </nav>
+      )}
+
+      {lateNotes.length > 0 && (
+        <section className="inbox" aria-label="Giám sát báo phòng có thể trễ">
+          <ul>{lateNotes.map((n) => (
+            <li key={n.id} data-urgent>
+              <a href={n.url ?? "#khach"}><b>{n.title}</b><span className="small">{n.body}</span></a>
+              <form action={markReadAction}><input type="hidden" name="id" value={n.id} /><button className="btn sm" aria-label={`Đã xem: ${n.title}`}>Đã xem</button></form>
+            </li>
+          ))}</ul>
+        </section>
       )}
 
       <nav className="ck-queue" aria-label="Việc cần làm">

@@ -226,6 +226,7 @@ export async function markReadAction(f: FormData) {
   const user = await requireUser();
   await markNotificationsRead(getDb(), user, String(f.get("id") || "") || undefined);
   revalidatePath("/don-dep");
+  revalidatePath("/cskh");
 }
 
 /** Gửi một thông báo thử tới các máy đã bật nhận của chính mình. */

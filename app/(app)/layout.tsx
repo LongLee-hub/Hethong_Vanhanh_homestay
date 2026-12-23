@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/server";
 import { NavLinks } from "@/components/NavLinks";
 import { MobileNav } from "@/components/MobileNav";
 import { Logo } from "@/components/Logo";
-import { CSKH_NAV, homeOf, isCskh, kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
+import { CSKH_NAV, homeOf, isCskh, isSupervisor, kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { canViewPricing } from "@/lib/services/pricing";
 import { canViewReturns } from "@/lib/services/guest-returns";
 
@@ -14,7 +14,7 @@ const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
   ACCOUNTANT: ["/", "/bookings", "/expenses", "/settlements"],
   INVESTOR: ["/", "/bookings", "/settlements", "/reports"],
   MANAGER: ["/daily-report", "/bao-cao-cong-viec/tong-quan", "/tasks", "/kpi"],
-  SUPERVISOR: ["/daily-report", "/bao-cao-cong-viec", "/tasks", "/kpi"],
+  SUPERVISOR: ["/giam-sat", "/giam-sat/co-so", "/giam-sat/cuoi-ca"],
   CSKH: CSKH_NAV,
   CLEANER: ["/don-dep", "/bao-cao-cong-viec", "/attendance", "/kpi"],
   TECH: ["/bao-cao-cong-viec", "/attendance", "/kpi", "/reviews"],
@@ -27,8 +27,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Quản lý cơ sở không có trang Tổng quan, Đặt phòng, Phân tích đơn: trang chính của họ là Daily report.
   const isManager = user.role === "MANAGER";
   const cskh = isCskh(user);
+  const supervisor = isSupervisor(user);
   const nav = [
     ["/cskh", "Trang chính", cskh],
+    ["/giam-sat", "Việc của tôi", supervisor],
+    ["/giam-sat/co-so", "Cơ sở", supervisor],
+    ["/giam-sat/cuoi-ca", "Cuối ca", supervisor],
     ["/", "Tổng quan", user.role !== "HOUSEKEEPER" && !isManager],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
     ["/bookings", "Đặt phòng", can(user, "viewBookings") && !isManager],
@@ -43,7 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
-    ["/bao-cao-cong-viec", "Báo cáo công việc", can(user, "workTask") || can(user, "assignTask")],
+    ["/bao-cao-cong-viec", "Báo cáo công việc", (can(user, "workTask") || can(user, "assignTask")) && !supervisor],
     ["/bao-cao-cong-viec/tong-quan", "KPI theo vị trí", can(user, "assignTask")],
     ["/daily-report", "Daily report", can(user, "assignTask")],
     // Quản lý nhập quy tắc giá; giám sát và CSKH (trực hotline) xem việc cần tăng giá OTA và phòng trống sát giờ

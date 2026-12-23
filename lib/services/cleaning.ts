@@ -28,18 +28,18 @@ export const arrivalOf = (b: { checkIn: string; checkInAt: Date | null }, h: Hou
 /** Lúc khách trả phòng: giờ thật, không có thì ngày trả phòng + giờ chuẩn. */
 export const departureOf = (b: { checkOut: string; checkOutAt: Date | null }, h: Hours) => b.checkOutAt ?? at(b.checkOut, h.outH);
 
-type Arrival = { id: string; roomId: string; at: Date; guestName: string | null };
+type Arrival = { id: string; roomId: string; at: Date; guestName: string | null; hourly: boolean };
 
 /** Đơn có khách đến trong khoảng ngày [from, to] (giờ VN), kèm giờ đến thật. */
 async function arrivalsBetween(db: DB, propertyIds: string[], from: string, to: string, h: Hours): Promise<Arrival[]> {
   if (!propertyIds.length) return [];
-  const rows = await db.select({ id: bookings.id, roomId: bookings.roomId, checkIn: bookings.checkIn, checkInAt: bookings.checkInAt, guestName: bookings.guestName })
+  const rows = await db.select({ id: bookings.id, roomId: bookings.roomId, checkIn: bookings.checkIn, checkInAt: bookings.checkInAt, guestName: bookings.guestName, rentalType: bookings.rentalType })
     .from(bookings)
     .where(and(inArray(bookings.propertyId, propertyIds), eq(bookings.status, "CONFIRMED"), or(
       and(gte(bookings.checkInAt, at(from, "00:00")), lt(bookings.checkInAt, at(D.addDays(to, 1), "00:00"))),
       and(isNull(bookings.checkInAt), gte(bookings.checkIn, from), lte(bookings.checkIn, to)),
     )));
-  return rows.map((b) => ({ id: b.id, roomId: b.roomId, at: arrivalOf(b, h), guestName: b.guestName })).sort((a, b) => a.at.getTime() - b.at.getTime());
+  return rows.map((b) => ({ id: b.id, roomId: b.roomId, at: arrivalOf(b, h), guestName: b.guestName, hourly: D.isHourlyRental(b.rentalType) })).sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /** Khách kế tiếp vào phòng sau thời điểm `after`, trong cùng ngày (giờ VN) với `after`. */
@@ -85,6 +85,9 @@ export interface BoardRoom {
   /** Giờ khách kế tiếp đến phòng này trong ngày; null = hôm nay chưa có khách mới. */
   nextCheckInAt: Date | null;
   nextGuest: string | null;
+  /** Khách kế tiếp thuê theo giờ. */
+  nextHourly: boolean;
+  startedAt: Date | null;
   minutesToCheckIn: number | null;
   ticks: number;
   total: number;
@@ -140,7 +143,8 @@ export async function cleaningBoard(db: DB, user: SessionUser, propertyId: strin
   return boardFor(db, [propertyId], date, now).then((m) => m.get(propertyId) ?? []);
 }
 
-async function boardFor(db: DB, propertyIds: string[], date: string, now: Date): Promise<Map<string, BoardRoom[]>> {
+/** Bảng phòng của nhiều cơ sở. Không tự kiểm tra quyền: nơi gọi phải lọc propertyIds theo người dùng trước. */
+export async function boardFor(db: DB, propertyIds: string[], date: string, now: Date): Promise<Map<string, BoardRoom[]>> {
   const out = new Map<string, BoardRoom[]>();
   if (!propertyIds.length) return out;
   const dayStart = at(date, "00:00");
@@ -197,7 +201,7 @@ async function boardFor(db: DB, propertyIds: string[], date: string, now: Date):
       : t.status === "IN_PROGRESS" || st.ticks || (st.photoNeed && st.photos) ? "doing" : "todo";
     const room: BoardRoom = {
       taskId: t.id, roomId: t.roomId, roomName: (t.roomId && roomName.get(t.roomId)) || t.title, title: t.title, state,
-      checkoutOn: taskDay, dueAt: t.dueAt, checkoutAt, nextCheckInAt: nextIn, nextGuest: next?.guestName ?? null, minutesToCheckIn: mins, ...st,
+      checkoutOn: taskDay, dueAt: t.dueAt, checkoutAt, nextCheckInAt: nextIn, nextGuest: next?.guestName ?? null, nextHourly: next?.hourly ?? false, startedAt: t.startedAt, minutesToCheckIn: mins, ...st,
       assigneeId: t.assigneeId, completedById: t.completedById, completedAt: t.completedAt,
       missingPhotos: done && !t.quickPhotoUrl && (st.photoNeed ? st.photos < st.photoNeed : st.photos === 0),
       quickPhoto: t.quickPhotoUrl, checklist: cl, bookingId: t.bookingId,

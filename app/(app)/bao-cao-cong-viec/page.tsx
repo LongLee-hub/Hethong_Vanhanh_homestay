@@ -1,6 +1,7 @@
 // Báo cáo công việc: màn làm việc hằng ngày theo vị trí (dọn dẹp, giám sát buồng phòng, CSKH, kỹ thuật).
 // Vị trí đặt ở trang Tài khoản. Admin xem được mọi vị trí bằng ?v=. Quản lý xem tổng quan ở /bao-cao-cong-viec/tong-quan.
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import * as D from "@/lib/domain";
 import { getDb } from "@/lib/db";
 import { can, type SessionUser } from "@/lib/auth/access";
@@ -10,44 +11,14 @@ import { PhotoInput } from "@/components/PhotoInput";
 import { requireUser } from "@/lib/server";
 import { hmVN } from "@/lib/services/cleaning";
 import {
-  awaitingAcceptance, FATAL_ERRORS, INSPECTION_ITEMS, isPosition, listInspections, listTickets,
-  PASS_SCORE, POSITIONS, positionOf, spotCoverage, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
+  isPosition, listInspections, listTickets, POSITIONS, positionOf, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
   type Position,
 } from "@/lib/services/work-reports";
 import {
-  acceptTicketAction, arriveTicketAction, closeTicketAction, inspectionAction, ticketAction,
+  acceptTicketAction, arriveTicketAction, closeTicketAction, ticketAction,
 } from "./actions";
 import { IncidentPanel, PlacePicker, propsAndRooms, ShiftReportPanel, type Prop, type Room } from "./panels";
 import type { DB } from "@/lib/db";
-
-function InspectionForm({ idp, propertyId, roomId, taskId, kind, props, roomList }: {
-  idp: string; propertyId?: string; roomId?: string | null; taskId?: string; kind: "ACCEPT" | "SPOT"; props?: Prop[]; roomList?: Room[];
-}) {
-  return (
-    <ActionForm action={inspectionAction} submit={kind === "ACCEPT" ? "Lưu phiếu nghiệm thu" : "Lưu phiếu kiểm đột xuất"} okText="Đã lưu phiếu">
-      <input type="hidden" name="kind" value={kind} />
-      {taskId && <input type="hidden" name="taskId" value={taskId} />}
-      {propertyId ? <><input type="hidden" name="propertyId" value={propertyId} />{roomId && <input type="hidden" name="roomId" value={roomId} />}</>
-        : <PlacePicker props={props ?? []} roomList={roomList ?? []} idp={idp} roomOptional={false} />}
-      {INSPECTION_ITEMS.map((it) => (
-        <label key={it.key} className="field"><span>{it.label} (tối đa {it.max})</span>
-          <input type="number" name={`score_${it.key}`} id={`${idp}-${it.key}`} min={0} max={it.max} defaultValue={it.max} inputMode="numeric" required />
-        </label>
-      ))}
-      <fieldset className="field full">
-        <legend className="small muted">Lỗi nghiêm trọng (có một lỗi là không đạt)</legend>
-        <div className="chips">
-          {Object.entries(FATAL_ERRORS).map(([k, label]) => (
-            <label key={k} className="chip"><input type="checkbox" name="fatal" value={k} id={`${idp}-f-${k}`} /> {label}</label>
-          ))}
-        </div>
-      </fieldset>
-      <label className="field full"><span>Ghi chú cho người dọn</span><input type="text" name="note" id={`${idp}-note`} /></label>
-      <div className="field full"><PhotoInput name="photo" label="Ảnh lỗi (nếu có)" camera /></div>
-      <p className="hint full">Đạt khi tổng từ {PASS_SCORE} điểm trở lên và không có lỗi nghiêm trọng.</p>
-    </ActionForm>
-  );
-}
 
 async function CleanerView({ db, user }: { db: DB; user: SessionUser }) {
   const today = D.todayVN();
@@ -70,42 +41,6 @@ async function CleanerView({ db, user }: { db: DB; user: SessionUser }) {
         </ul>
       ) : <p className="small muted">Chưa có phiếu nghiệm thu nào trong 7 ngày qua.</p>}
     </section>
-  );
-}
-
-async function SupervisorView({ db, user, props, roomList }: { db: DB; user: SessionUser; props: Prop[]; roomList: Room[] }) {
-  const [waiting, coverage] = await Promise.all([awaitingAcceptance(db, user), spotCoverage(db, user)]);
-  const left = coverage.filter((c) => !c.checked);
-  return (
-    <>
-      <section className="panel" aria-labelledby="h-accept">
-        <header><h2 id="h-accept">Phòng chờ nghiệm thu</h2><span className="small muted">{waiting.length} phòng</span></header>
-        {waiting.length ? (
-          <ul className="room-list">
-            {waiting.map((w) => (
-              <li key={w.id}>
-                <details>
-                  <summary className="room-row">
-                    <b>{w.roomName ?? "Phòng"}</b><span className="small muted">{w.propertyName}, dọn xong {w.completedAt ? hmVN(w.completedAt) : ""}</span>
-                    <span className="spacer" />{w.returned ? <span className="pill warn">Đã trả lại, kiểm lại</span> : <span className="pill">Chưa kiểm</span>}
-                    <span className="chev" aria-hidden>›</span>
-                  </summary>
-                  <div className="room-actions"><InspectionForm idp={`acc-${w.id}`} kind="ACCEPT" propertyId={w.propertyId} roomId={w.roomId} taskId={w.id} /></div>
-                </details>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="small muted">Không có phòng nào chờ nghiệm thu.</p>}
-      </section>
-      <section className="panel" aria-labelledby="h-spot">
-        <header><h2 id="h-spot">Kiểm đột xuất</h2><span className="small muted">Tuần này {coverage.length - left.length}/{coverage.length} cơ sở</span></header>
-        {left.length > 0 && <p className="small">Cơ sở chưa kiểm tuần này: {left.map((c) => c.name).join(", ")}.</p>}
-        <details>
-          <summary className="btn sm">Mở phiếu kiểm đột xuất</summary>
-          <InspectionForm idp="spot" kind="SPOT" props={props} roomList={roomList} />
-        </details>
-      </section>
-    </>
   );
 }
 
@@ -194,6 +129,7 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
   const own = await positionOf(db, user.id);
   const manager = can(user, "assignTask");
   const position: Position | null = user.role === "ADMIN" && isPosition(sp.v) ? sp.v : (own ?? (manager ? "MANAGER" : null));
+  if (position === "SUPERVISOR") redirect("/giam-sat"); // giám sát có màn làm việc riêng
   const { props, roomList } = await propsAndRooms(db, user, today);
 
   return (
@@ -222,7 +158,6 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
       ) : (
         <div className="grid">
           {position === "CLEANER" && <CleanerView db={db} user={user} />}
-          {position === "SUPERVISOR" && <SupervisorView db={db} user={user} props={props} roomList={roomList} />}
           {position === "CSKH" && <IncidentPanel db={db} user={user} props={props} roomList={roomList} />}
           {position === "TECH" && <TechView db={db} user={user} props={props} roomList={roomList} />}
           {position === "MANAGER" && (

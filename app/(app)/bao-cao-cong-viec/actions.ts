@@ -6,8 +6,7 @@ import { action, requireUser } from "@/lib/server";
 import { uploadPhoto } from "@/lib/storage";
 import { badRequest } from "@/lib/auth/access";
 import {
-  acceptTicket, arriveTicket, closeTicket, createIncident, createTicket, resolveIncident, saveInspection, submitShiftReport,
-  INSPECTION_ITEMS, type InspectionKey,
+  acceptTicket, arriveTicket, closeTicket, createIncident, createTicket, resolveIncident, submitShiftReport,
 } from "@/lib/services/work-reports";
 
 type State = { ok: boolean; error?: string } | null;
@@ -39,6 +38,7 @@ async function run(fn: () => Promise<unknown>): Promise<State> {
   const r = await action(async () => { await fn(); });
   revalidatePath("/bao-cao-cong-viec", "layout");
   revalidatePath("/cskh");
+  revalidatePath("/giam-sat", "layout");
   return r;
 }
 
@@ -48,18 +48,6 @@ export async function shiftReportAction(_: State, f: FormData): Promise<State> {
     propertyId: s(f, "propertyId") || null, unfinished: s(f, "unfinished"), supplies: s(f, "supplies"), lostItems: s(f, "lostItems"),
     handover: s(f, "handover"), msgResponseDayMin: num(f, "msgDay"), msgResponseNightMin: num(f, "msgNight"),
   }));
-}
-
-export async function inspectionAction(_: State, f: FormData): Promise<State> {
-  const user = await requireUser();
-  return run(async () => {
-    const scores = Object.fromEntries(INSPECTION_ITEMS.map((it) => [it.key, Number(s(f, `score_${it.key}`) || 0)])) as Record<InspectionKey, number>;
-    await saveInspection(getDb(), user, {
-      propertyId: s(f, "propertyId"), roomId: s(f, "roomId") || null, taskId: s(f, "taskId") || null,
-      kind: s(f, "kind") === "SPOT" ? "SPOT" : "ACCEPT", scores, fatal: f.getAll("fatal").map(String), note: s(f, "note"),
-      photoUrl: await photo(f, "photo"),
-    });
-  });
 }
 
 export async function incidentAction(_: State, f: FormData): Promise<State> {
