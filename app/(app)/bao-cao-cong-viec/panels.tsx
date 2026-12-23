@@ -53,12 +53,12 @@ function summaryLines(p: Position, s: ShiftSummary): string[] {
   return [];
 }
 
-export async function ShiftReportPanel({ db, user, position, props }: { db: DB; user: SessionUser; position: Position; props: Prop[] }) {
+export async function ShiftReportPanel({ db, user, position, props, title = "Báo cáo cuối ca" }: { db: DB; user: SessionUser; position: Position; props: Prop[]; title?: string }) {
   const [summary, mine] = await Promise.all([shiftSummary(db, user, position), myShiftReport(db, user)]);
   return (
     <section className="panel" id="cuoi-ca" aria-labelledby="h-cuoi-ca">
       <header>
-        <h2 id="h-cuoi-ca">Báo cáo cuối ca</h2>
+        <h2 id="h-cuoi-ca">{title}</h2>
         {mine ? <span className="pill ok">Đã nộp lúc {hmVN(mine.submittedAt)}</span> : <span className="pill warn">Chưa nộp</span>}
       </header>
       <p className="small muted">App tự điền số liệu từ việc bạn đã bấm hôm nay:</p>

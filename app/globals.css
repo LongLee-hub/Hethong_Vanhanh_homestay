@@ -1171,3 +1171,5 @@ details[open] > .ck-review .ck-quote { display: none; }
   .gs-result { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   .gs-result .btn { flex: 1 1 160px; justify-content: center; }
 }
+/* Tên tab giám sát dài ngắn khác nhau: chia bề rộng theo chữ để "Báo cáo cuối ca" không bị cắt trên máy hẹp */
+@media (max-width: 860px) { .tabbar:has([href="/giam-sat"]) .tab { flex: 1 1 auto; } }
