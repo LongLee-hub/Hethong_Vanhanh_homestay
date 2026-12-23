@@ -35,7 +35,7 @@ function GuestTable({ rows, all, moreHref, names, empty }: { rows: Regular[]; al
           <tbody>
             {shown.map((g) => (
               <tr key={g.guestId}>
-                <td><b>{g.name}</b></td>
+                <td><Link href={`/khach-quay-lai/${encodeURIComponent(g.guestId)}`}><b>{g.name}</b><span className="s gr-more">Xem số điện thoại</span></Link></td>
                 <td className="n"><b>{g.visits}</b></td>
                 <td>{names.get(g.favorite)}{g.lastProperty !== g.favorite && <span className="s">Gần nhất: {names.get(g.lastProperty)}</span>}</td>
                 <td className="n">{D.formatDateVN(D.todayVN(new Date(g.lastOut)))}<span className="s">{g.daysSince ? `${g.daysSince} ngày trước` : "Hôm nay"}</span></td>

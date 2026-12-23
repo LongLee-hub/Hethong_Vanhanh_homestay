@@ -1,11 +1,11 @@
 // Dữ liệu cho trang Khách quay lại.
-import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import * as D from "@/lib/domain";
 import type { DB } from "@/lib/db";
-import { bookings } from "@/lib/db/schema";
+import { bookings, properties, rooms } from "@/lib/db/schema";
 import { allowedPropertyIds, forbidden, type SessionUser } from "@/lib/auth/access";
 import { kindOf } from "@/lib/auth/kinds";
-import { groupByGuest, regulars, returnStats, toVisits, type Regular, type ReturnStats, type StayRow } from "@/lib/domain/guest-returns";
+import { groupByGuest, guestPhone, regulars, returnStats, toVisits, type Regular, type ReturnStats, type StayRow } from "@/lib/domain/guest-returns";
 
 export const TREND_MONTHS = 6;
 /** Khách quen xét trên các lượt ở trong 180 ngày gần nhất. */
@@ -66,5 +66,41 @@ export async function returnsDashboard(db: DB, user: SessionUser, month: string,
       return [id, { cur: returnStats(guests, month, one, now), prev: returnStats(guests, prevM, one, now) }];
     })),
     ...regulars(recent, scope, now),
+  };
+}
+
+export interface GuestDetail {
+  name: string;
+  phone: ReturnType<typeof guestPhone>;
+  /** Mọi đơn của khách ở các cơ sở được xem, mới nhất trước */
+  orders: {
+    id: string; code: string | null; property: string; room: string; rentalType: string | null; status: string;
+    checkIn: string; checkOut: string; inAt: Date | null; outAt: Date | null;
+  }[];
+}
+
+/** Chi tiết một khách. null khi không có khách này, hoặc khách chưa từng ở cơ sở người xem được giao. */
+export async function guestDetail(db: DB, user: SessionUser, guestId: string): Promise<GuestDetail | null> {
+  if (!canViewReturns(user)) throw forbidden();
+  const allowed = await allowedPropertyIds(db, user);
+  if (!allowed.length || !guestId) return null;
+  const rows = await db
+    .select({
+      id: bookings.id, code: bookings.externalId, property: properties.name, room: rooms.name, rentalType: bookings.rentalType, status: bookings.status,
+      checkIn: bookings.checkIn, checkOut: bookings.checkOut, inAt: bookings.checkInAt, outAt: bookings.checkOutAt, guestName: bookings.guestName,
+      phone: sql<string | null>`${bookings.rawPayload}#>>'{guest,phone}'`,
+    })
+    .from(bookings)
+    .innerJoin(properties, eq(properties.id, bookings.propertyId))
+    .innerJoin(rooms, eq(rooms.id, bookings.roomId))
+    .where(and(eq(GUEST_ID, guestId), inArray(bookings.propertyId, allowed)))
+    .orderBy(desc(bookings.checkIn), desc(bookings.checkInAt));
+  if (!rows.length) return null;
+  // Dayladau che số ở một số đơn; đơn khác của cùng khách có số đầy đủ thì dùng số đó
+  const phones = rows.map((r) => guestPhone(r.phone)).filter((p) => p !== null);
+  return {
+    name: rows.find((r) => r.guestName)?.guestName ?? "Khách chưa có tên",
+    phone: phones.find((p) => p.tel) ?? phones[0] ?? null,
+    orders: rows.map(({ guestName: _n, phone: _p, ...r }) => r),
   };
 }

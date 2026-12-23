@@ -5,8 +5,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "../lib/db/schema";
 import type { DB } from "../lib/db";
 import type { SessionUser } from "../lib/auth/access";
-import { avgReturns, groupByGuest, regulars, returnRate, returnStats, toVisits, type StayRow } from "../lib/domain/guest-returns";
-import { canViewReturns, returnsDashboard } from "../lib/services/guest-returns";
+import { avgReturns, groupByGuest, guestPhone, regulars, returnRate, returnStats, toVisits, type StayRow } from "../lib/domain/guest-returns";
+import { canViewReturns, guestDetail, returnsDashboard } from "../lib/services/guest-returns";
 
 const at = (s: string) => new Date(`${s}:00+07:00`);
 let n = 0;
@@ -82,7 +82,7 @@ describe("đọc từ DB và phân quyền", () => {
     await db.insert(s.userPropertyAccess).values({ userId: "cs", propertyId: "A" });
     const bk = (id: string, guest: string, p: string, day: string, status: "CONFIRMED" | "CANCELLED" = "CONFIRMED") => ({
       id, source: "DAYLADAU" as const, externalId: id, propertyId: p, roomId: p === "A" ? "ra" : "rb", channel: "Dayladau", checkIn: day, checkOut: day,
-      checkInAt: at(`${day}T10:00`), checkOutAt: at(`${day}T12:00`), grossAmount: 1, commissionAmount: 0, netAmount: 1, status, rentalType: "hourly_rental", rawPayload: { guest_id: guest },
+      checkInAt: at(`${day}T10:00`), checkOutAt: at(`${day}T12:00`), grossAmount: 1, commissionAmount: 0, netAmount: 1, status, rentalType: "hourly_rental", rawPayload: { guest_id: guest, guest: { phone: id === "1" ? "84912xxxxxx" : id === "4" ? "84987xxxxxx" : "84912345678" } },
     });
     await db.insert(s.bookings).values([
       bk("1", "g1", "A", "2026-10-01"), bk("2", "g1", "B", "2026-10-05"), bk("3", "g1", "A", "2026-10-07", "CANCELLED"),
@@ -97,6 +97,22 @@ describe("đọc từ DB và phân quyền", () => {
     const c = await returnsDashboard(db, cskh, "2026-10", null, NOW);
     expect(Object.keys(c.byProperty)).toEqual(["A"]);
     expect(c.total["2026-10"].any).toMatchObject({ guests: 1, returned: 1 });
+  });
+
+  it("chi tiết khách: lấy số đầy đủ nếu có đơn không bị che, chỉ thấy đơn ở cơ sở được giao", async () => {
+    const a = await guestDetail(db, admin, "g1");
+    expect(a?.phone).toEqual({ local: "0912 345 678", tel: "+84912345678" });
+    expect(a?.orders.map((o) => o.id)).toEqual(["3", "2", "1"]);
+    expect((await guestDetail(db, admin, "g2"))?.phone).toEqual({ local: "0987 xxx xxx", tel: null });
+    expect((await guestDetail(db, cskh, "g1"))?.orders.map((o) => o.id)).toEqual(["3", "1"]);
+    expect(await guestDetail(db, cskh, "g2")).toBeNull(); // chỉ ở cơ sở B
+    expect(await guestDetail(db, admin, "")).toBeNull();
+    await expect(guestDetail(db, { id: "x", name: "", role: "INVESTOR" }, "g1")).rejects.toThrow();
+  });
+
+  it("định dạng số điện thoại", () => {
+    expect(guestPhone(null)).toBeNull();
+    expect(guestPhone("0912.345.678")).toEqual({ local: "0912 345 678", tel: "+84912345678" });
   });
 
   it("chỉ Admin và CSKH được xem", async () => {

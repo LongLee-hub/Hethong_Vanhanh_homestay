@@ -129,6 +129,19 @@ export const returnRate = (t: Tally): number | null => (t.guests ? Math.round((t
 /** Số lần quay lại trung bình của những khách có quay lại. */
 export const avgReturns = (t: Tally): number | null => (t.returned ? Math.round((t.returns / t.returned) * 10) / 10 : null);
 
+/**
+ * Số điện thoại Dayladau trả về: "84912345678" → { local: "0912 345 678", tel: "+84912345678" }.
+ * Dayladau che một số khách ("84912xxxxxx"): trả tel = null và giữ nguyên phần bị che để hiển thị.
+ */
+export function guestPhone(raw: string | null | undefined): { local: string; tel: string | null } | null {
+  const s = (raw ?? "").replace(/[\s.+-]/g, "");
+  if (!s) return null;
+  const local = s.startsWith("84") && s.length >= 11 ? `0${s.slice(2)}` : s;
+  const full = /^\d{9,12}$/.test(local);
+  const shown = local.length === 10 ? `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}` : local;
+  return { local: shown, tel: full ? (local.startsWith("0") ? `+84${local.slice(1)}` : `+${local}`) : null };
+}
+
 export interface Regular {
   guestId: string;
   name: string;
