@@ -10,8 +10,9 @@ import { uploadPhoto } from "@/lib/storage";
 import { saveManualBooking } from "@/lib/services/bookings";
 import { setCommonFinalized } from "@/lib/services/expenses";
 import { lockSettlement, unlockSettlement } from "@/lib/services/settlement";
-import { isCskh } from "@/lib/auth/kinds";
+import { isCleaner, isCskh } from "@/lib/auth/kinds";
 import { endCskhShift } from "@/lib/services/cskh-shift";
+import { endCleanerShift } from "@/lib/services/cleaner-shift";
 import { addTaskPhoto, clockIn, clockOut, createTask, setTaskStatus, updateChecklist } from "@/lib/services/tasks";
 
 type State = { ok: boolean; error?: string } | null;
@@ -120,6 +121,7 @@ export async function clockAction(_: State, f: FormData): Promise<State> {
         lat: coord("lat"), lng: coord("lng"), accuracyM: coord("accuracy"), address: String(f.get("address") ?? ""),
       };
       if (cskh) await endCskhShift(db, user, out, { handover: text("handover"), unfinished: text("unfinished"), msgResponseDayMin: min("msgDay"), msgResponseNightMin: min("msgNight") });
+      else if (isCleaner(user)) await endCleanerShift(db, user, out, { unfinished: text("unfinished"), supplies: text("supplies"), lostItems: text("lostItems"), handover: text("handover") });
       else await clockOut(db, user, out);
       return;
     }
@@ -135,5 +137,6 @@ export async function clockAction(_: State, f: FormData): Promise<State> {
   revalidatePath("/attendance");
   revalidatePath("/cskh");
   revalidatePath("/don-dep");
+  revalidatePath("/giam-sat", "layout");
   return r;
 }

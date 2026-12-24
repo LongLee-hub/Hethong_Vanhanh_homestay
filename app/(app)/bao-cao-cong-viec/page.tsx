@@ -8,41 +8,18 @@ import { can, type SessionUser } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
 import { ActionForm } from "@/components/ActionForm";
 import { PhotoInput } from "@/components/PhotoInput";
+import { isCleaner } from "@/lib/auth/kinds";
 import { requireUser } from "@/lib/server";
 import { hmVN } from "@/lib/services/cleaning";
 import {
-  isPosition, listInspections, listTickets, POSITIONS, positionOf, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
+  isPosition, listTickets, POSITIONS, positionOf, TICKET_CATEGORY, TICKET_CAUSE, techUsers,
   type Position,
 } from "@/lib/services/work-reports";
 import {
   acceptTicketAction, arriveTicketAction, closeTicketAction, ticketAction,
 } from "./actions";
-import { IncidentPanel, PlacePicker, propsAndRooms, ShiftReportPanel, type Prop, type Room } from "./panels";
+import { InspectionPanel, IncidentPanel, PlacePicker, propsAndRooms, ShiftReportPanel, type Prop, type Room } from "./panels";
 import type { DB } from "@/lib/db";
-
-async function CleanerView({ db, user }: { db: DB; user: SessionUser }) {
-  const today = D.todayVN();
-  const insp = (await listInspections(db, user, { from: new Date(`${D.addDays(today, -6)}T00:00:00+07:00`), to: new Date(`${D.addDays(today, 1)}T00:00:00+07:00`) }))
-    .filter((i) => i.kind === "ACCEPT");
-  return (
-    <section className="panel" aria-labelledby="h-cleaner">
-      <header><h2 id="h-cleaner">Dọn phòng hôm nay</h2><Link className="btn primary sm" href="/don-dep">Mở Dọn dẹp</Link></header>
-      <p className="small muted">Bạn làm checklist và chụp ảnh ở mục Dọn dẹp như mọi ngày. Ở đây xem kết quả nghiệm thu của giám sát trong 7 ngày qua, rồi nộp báo cáo cuối ca.</p>
-      {insp.length ? (
-        <ul className="room-list">
-          {insp.slice(0, 15).map((i) => (
-            <li key={i.id} className="room-row">
-              <b>{i.roomName ?? "Khu chung"}</b><span className="small muted">{i.propertyName} · {hmVN(i.createdAt)} {D.formatDateVN(D.todayVN(i.createdAt))}</span>
-              <span className="spacer" /><span className="small">{i.total} điểm</span>
-              <span className={`pill ${i.passed ? "ok" : "bad"}`}>{i.passed ? "Đạt" : "Trả lại"}</span>
-              {i.note && <span className="small full">{i.note}</span>}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="small muted">Chưa có phiếu nghiệm thu nào trong 7 ngày qua.</p>}
-    </section>
-  );
-}
 
 async function NewTicket({ db, props, roomList }: { db: DB; props: Prop[]; roomList: Room[] }) {
   const techs = await techUsers(db);
@@ -130,6 +107,7 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
   const manager = can(user, "assignTask");
   const position: Position | null = user.role === "ADMIN" && isPosition(sp.v) ? sp.v : (own ?? (manager ? "MANAGER" : null));
   if (position === "SUPERVISOR") redirect("/giam-sat"); // giám sát có màn làm việc riêng
+  if (isCleaner(user)) redirect("/attendance"); // dọn dẹp ghi báo cáo lúc kết thúc ca ở Chấm công
   const { props, roomList } = await propsAndRooms(db, user, today);
 
   return (
@@ -157,7 +135,7 @@ export default async function WorkReportPage({ searchParams }: { searchParams: P
         <div className="empty">Bạn chưa được giao cơ sở nào. Nhờ Admin giao cơ sở ở trang Tài khoản.</div>
       ) : (
         <div className="grid">
-          {position === "CLEANER" && <CleanerView db={db} user={user} />}
+          {position === "CLEANER" && <InspectionPanel db={db} user={user} />}
           {position === "CSKH" && <IncidentPanel db={db} user={user} props={props} roomList={roomList} />}
           {position === "TECH" && <TechView db={db} user={user} props={props} roomList={roomList} />}
           {position === "MANAGER" && (

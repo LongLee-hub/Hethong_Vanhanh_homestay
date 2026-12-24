@@ -1,12 +1,13 @@
 // Khối dùng chung giữa Báo cáo công việc và trang chính CSKH (/cskh): chọn cơ sở và phòng, sự cố khách, báo cáo cuối ca.
 import { and, asc, gte, inArray, isNull, or } from "drizzle-orm";
 import type { DB } from "@/lib/db";
+import * as D from "@/lib/domain";
 import { properties, rooms } from "@/lib/db/schema";
 import { allowedPropertyIds, type SessionUser } from "@/lib/auth/access";
 import { ActionForm } from "@/components/ActionForm";
 import { hmVN } from "@/lib/services/cleaning";
 import {
-  INCIDENT_CATEGORY, INCIDENT_TARGET_MIN, listIncidents, myShiftReport, ROOM_CHANGE_MIN, shiftSummary, type Position, type ShiftSummary,
+  INCIDENT_CATEGORY, INCIDENT_TARGET_MIN, listIncidents, listInspections, myShiftReport, ROOM_CHANGE_MIN, shiftSummary, type Position, type ShiftSummary,
 } from "@/lib/services/work-reports";
 import { incidentAction, resolveIncidentAction, shiftReportAction } from "./actions";
 
@@ -42,6 +43,30 @@ export function PlacePicker({ props, roomList, idp, roomOptional = true }: { pro
         </select>
       </label>
     </>
+  );
+}
+
+/** Kết quả nghiệm thu của giám sát trong 7 ngày qua cho người dọn. */
+export async function InspectionPanel({ db, user }: { db: DB; user: SessionUser }) {
+  const today = D.todayVN();
+  const insp = (await listInspections(db, user, { from: new Date(`${D.addDays(today, -6)}T00:00:00+07:00`), to: new Date(`${D.addDays(today, 1)}T00:00:00+07:00`) }))
+    .filter((i) => i.kind === "ACCEPT");
+  return (
+    <section className="panel" aria-labelledby="h-insp">
+      <header><h2 id="h-insp">Kết quả nghiệm thu 7 ngày qua</h2>{insp.length > 0 && <span className="small muted">{insp.length} phiếu</span>}</header>
+      {insp.length ? (
+        <ul className="room-list">
+          {insp.slice(0, 15).map((i) => (
+            <li key={i.id} className="room-row">
+              <b>{i.roomName ?? "Khu chung"}</b><span className="small muted">{i.propertyName} · {hmVN(i.createdAt)} {D.formatDateVN(D.todayVN(i.createdAt))}</span>
+              <span className="spacer" /><span className="small">{i.total} điểm</span>
+              <span className={`pill ${i.passed ? "ok" : "bad"}`}>{i.passed ? "Đạt" : "Trả lại"}</span>
+              {i.note && <span className="small full">{i.note}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="small muted">Chưa có phiếu nghiệm thu nào.</p>}
+    </section>
   );
 }
 

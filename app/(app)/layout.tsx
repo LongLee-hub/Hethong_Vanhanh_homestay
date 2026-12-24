@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/server";
 import { NavLinks } from "@/components/NavLinks";
 import { MobileNav } from "@/components/MobileNav";
 import { Logo } from "@/components/Logo";
-import { CSKH_NAV, homeOf, isCskh, isSupervisor, kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
+import { CSKH_NAV, homeOf, isCleaner, isCskh, isSupervisor, kindOf, KINDS, type AccountKind } from "@/lib/auth/kinds";
 import { canViewPricing } from "@/lib/services/pricing";
 import { canViewReturns } from "@/lib/services/guest-returns";
 
@@ -16,7 +16,7 @@ const MOBILE_PRIMARY: Record<AccountKind, string[]> = {
   MANAGER: ["/daily-report", "/bao-cao-cong-viec/tong-quan", "/tasks", "/kpi"],
   SUPERVISOR: ["/giam-sat", "/giam-sat/su-co", "/giam-sat/co-so", "/giam-sat/cuoi-ca"],
   CSKH: CSKH_NAV.slice(0, 4),
-  CLEANER: ["/don-dep", "/bao-cao-cong-viec", "/attendance", "/kpi"],
+  CLEANER: ["/don-dep", "/attendance", "/kpi"],
   TECH: ["/bao-cao-cong-viec", "/attendance", "/kpi", "/reviews"],
 };
 
@@ -28,6 +28,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const isManager = user.role === "MANAGER";
   const cskh = isCskh(user);
   const supervisor = isSupervisor(user);
+  // Nhân viên dọn dẹp: không có Đặt phòng (xem Lịch ra vào), báo cáo cuối ca nằm trong Chấm công lúc kết thúc ca
+  const cleaner = isCleaner(user);
   const nav = [
     ["/cskh", "Trang chính", cskh],
     ["/giam-sat", "Việc của tôi", supervisor],
@@ -37,7 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/giam-sat/cuoi-ca", "Báo cáo cuối ca", supervisor],
     ["/", "Tổng quan", user.role !== "HOUSEKEEPER" && !isManager],
     ["/properties", "Cơ sở & phòng", can(user, "viewFinance")],
-    ["/bookings", "Đặt phòng", can(user, "viewBookings") && !isManager],
+    ["/bookings", "Đặt phòng", can(user, "viewBookings") && !isManager && !cleaner],
     ["/orders", "Phân tích đơn", can(user, "viewBookingAmounts") && !isManager],
     // Có danh sách tên khách: chỉ Admin và CSKH
     ["/khach-quay-lai", "Khách quay lại", canViewReturns(user)],
@@ -49,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ["/kpi", user.role === "HOUSEKEEPER" ? "KPI của tôi" : "Bảng KPI", can(user, "admin") || user.role === "MANAGER" || user.role === "HOUSEKEEPER"],
     ["/targets", "Chỉ tiêu", can(user, "admin")],
     ["/don-dep", "Dọn dẹp", can(user, "workTask") && user.role !== "ACCOUNTANT"],
-    ["/bao-cao-cong-viec", "Báo cáo công việc", (can(user, "workTask") || can(user, "assignTask")) && !supervisor],
+    ["/bao-cao-cong-viec", "Báo cáo công việc", (can(user, "workTask") || can(user, "assignTask")) && !supervisor && !cleaner],
     ["/bao-cao-cong-viec/tong-quan", "KPI theo vị trí", can(user, "assignTask")],
     // Giám sát: tab Sự cố thay Đánh giá và Daily report, tab Chăm sóc listing thay Quy tắc giá
     ["/daily-report", "Daily report", can(user, "assignTask") && !supervisor],

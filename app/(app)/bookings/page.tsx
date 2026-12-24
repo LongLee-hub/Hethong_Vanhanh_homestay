@@ -1,4 +1,4 @@
-import { homeOf } from "@/lib/auth/kinds";
+import { homeOf, isCleaner } from "@/lib/auth/kinds";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import * as D from "@/lib/domain";
@@ -87,7 +87,7 @@ async function LiveBookings({ month, user }: { month: string; user: Parameters<t
 
 export default async function Bookings({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
-  if (user.role === "MANAGER") redirect(homeOf(user)); // quản lý cơ sở không dùng trang này
+  if (user.role === "MANAGER" || isCleaner(user)) redirect(homeOf(user)); // quản lý cơ sở và nhân viên dọn dẹp không dùng trang này
   if (!can(user, "viewBookings")) return <NoAccess />;
   const sp = await searchParams;
   const month = monthParam(sp.month);

@@ -179,7 +179,7 @@ export interface ShiftReportInput {
 }
 
 /** Nộp (hoặc nộp lại) báo cáo cuối ca của hôm nay. Ca tối CSKH qua nửa đêm vẫn nộp vào ngày bắt đầu ca nếu trước 8h sáng. */
-export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftReportInput, now = new Date(), shift?: { date: string; window: { from: Date; to: Date } }) {
+export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftReportInput, now = new Date(), shift?: { date: string; window: { from: Date; to: Date }; /** Cơ sở lấy từ ca đã chấm công (có thể là ca hỗ trợ ở cơ sở không được giao). */ propertyId?: string | null }) {
   const position = user.role === "ADMIN" ? ((await positionOf(db, user.id)) ?? "MANAGER") : await positionOf(db, user.id);
   if (!position) throw forbidden("Tài khoản chưa được đặt vị trí công việc, nhờ Admin chọn vai trò ở trang Tài khoản");
   if (input.propertyId) await assertProperty(db, user, input.propertyId);
@@ -188,7 +188,7 @@ export async function submitShiftReport(db: DB, user: SessionUser, input: ShiftR
   const clean = (v?: string | null) => (v?.trim() ? v.trim().slice(0, 2000) : null);
   const mins = (v?: number | null) => (v == null || !Number.isFinite(v) ? null : Math.max(0, Math.min(24 * 60, Math.round(v))));
   const values = {
-    userId: user.id, date, position, propertyId: input.propertyId || null,
+    userId: user.id, date, position, propertyId: input.propertyId || shift?.propertyId || null,
     summary: await shiftSummary(db, user, position, date, shift?.window),
     unfinished: clean(input.unfinished), supplies: clean(input.supplies), lostItems: clean(input.lostItems), handover: clean(input.handover),
     msgResponseDayMin: mins(input.msgResponseDayMin), msgResponseNightMin: mins(input.msgResponseNightMin), submittedAt: now,

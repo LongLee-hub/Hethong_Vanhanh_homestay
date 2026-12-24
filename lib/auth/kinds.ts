@@ -44,6 +44,9 @@ export const isCskh = (u: { role: Role; position?: string | null }) => u.role ==
 /** Giám sát buồng phòng, đăng nhập bằng quyền Quản lý cơ sở. */
 export const isSupervisor = (u: { role: Role; position?: string | null }) => u.role === "MANAGER" && kindOf(u.role, u.position) === "SUPERVISOR";
 
+/** Nhân viên dọn dẹp (không gồm Kỹ thuật, cũng đăng nhập bằng quyền Buồng phòng). */
+export const isCleaner = (u: { role: Role; position?: string | null }) => u.role === "HOUSEKEEPER" && kindOf(u.role, u.position) === "CLEANER";
+
 /** Trang chính của mỗi vai trò: đăng nhập, bấm logo hay mở trang không dành cho mình đều về đây. */
 export const homeOf = (u: { role: Role; position?: string | null }) =>
   u.role === "HOUSEKEEPER" ? "/don-dep" : isCskh(u) ? "/cskh" : isSupervisor(u) ? "/giam-sat" : u.role === "MANAGER" ? "/daily-report" : "/";

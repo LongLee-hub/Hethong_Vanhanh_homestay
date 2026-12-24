@@ -7,16 +7,18 @@ import { NoAccess } from "@/components/NoAccess";
 import { requireUser } from "@/lib/server";
 import { attendanceForMonth } from "@/lib/services/tasks";
 import { SHIFT_LABEL, type Shift } from "@/lib/services/payroll";
-import { isCskh } from "@/lib/auth/kinds";
+import { isCleaner, isCskh } from "@/lib/auth/kinds";
 import { cskhShiftDraft, openCskhShift } from "@/lib/services/cskh-shift";
+import { cleanerShiftDraft } from "@/lib/services/cleaner-shift";
 import { myShiftReport } from "@/lib/services/work-reports";
-import { ShiftReportFields } from "@/components/ShiftReportFields";
+import { CleanerReportFields, ShiftReportFields } from "@/components/ShiftReportFields";
 import { monthParam, visibleProperties } from "@/lib/queries";
 import { photoHref } from "@/lib/storage";
 import { MonthNav } from "@/components/MonthNav";
 import { ActionForm } from "@/components/ActionForm";
 import { CameraStamp } from "@/components/CameraStamp";
 import { clockAction } from "../actions";
+import { InspectionPanel } from "../bao-cao-cong-viec/panels";
 
 const hm = (d: Date | null) => (d ? new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16) : "—");
 /** Ảnh và vị trí của một lần chụp chấm công (vào ca hoặc kết thúc ca). */
@@ -57,7 +59,10 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
   const cskh = isCskh(user);
   const open = cskh ? await openCskhShift(db, user) : mineToday.find((r) => !r.checkOutAt);
   const draft = cskh && open ? await cskhShiftDraft(db, user, open) : null;
-  const filed = cskh && !open ? (await myShiftReport(db, user, today)) ?? (await myShiftReport(db, user, D.addDays(today, -1))) : null;
+  // Dọn dẹp: ghi báo cáo ngay trong form kết thúc ca, các ô đều không bắt buộc
+  const cleaner = isCleaner(user);
+  const cleanDraft = cleaner && open ? await cleanerShiftDraft(db, user, open.date) : null;
+  const filed = (cskh || cleaner) && !open ? (await myShiftReport(db, user, today)) ?? (await myShiftReport(db, user, D.addDays(today, -1))) : null;
   const freeShifts = SHIFTS.filter((s) => !mineToday.some((r) => r.shift === s));
   const mine = rows.filter((r) => r.userId === user.id);
   const count = (s: Shift) => mine.filter((r) => r.shift === s).length;
@@ -79,7 +84,7 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
           </header>
 
           {open ? (
-            <ActionForm action={clockAction} submit={`${draft ? "Nộp báo cáo và kết thúc" : "Kết thúc"} ${SHIFT_LABEL[open.shift].toLowerCase()}`} okText="Đã kết thúc ca">
+            <ActionForm action={clockAction} submit={`${draft || cleanDraft ? "Nộp báo cáo và kết thúc" : "Kết thúc"} ${SHIFT_LABEL[open.shift].toLowerCase()}`} okText="Đã kết thúc ca">
               <input type="hidden" name="action" value="out" />
               <input type="hidden" name="attendanceId" value={open.id} />
               {draft && (
@@ -95,7 +100,19 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
                   initial={{ msgDay: String(draft.report?.msgResponseDayMin ?? ""), msgNight: String(draft.report?.msgResponseNightMin ?? ""), unfinished: draft.report?.unfinished ?? "", handover: draft.report?.handover ?? "" }}
                 />
               )}
-              {draft && <h3 className="full">Ảnh kết thúc ca</h3>}
+              {cleanDraft && (
+                <div className="full kc-report">
+                  <h3>Báo cáo cuối ca</h3>
+                  <p className="small muted">Hôm nay bạn đã dọn xong {cleanDraft.summary.roomsDone ?? 0} phòng (app tự đếm). Ô nào không có gì thì để trống.{cleanDraft.report ? " Hôm nay đã có báo cáo của ca trước, viết thêm vào phần dưới." : ""}</p>
+                </div>
+              )}
+              {cleanDraft && (
+                <CleanerReportFields
+                  key={open.id}
+                  initial={{ unfinished: cleanDraft.report?.unfinished ?? "", supplies: cleanDraft.report?.supplies ?? "", lostItems: cleanDraft.report?.lostItems ?? "", handover: cleanDraft.report?.handover ?? "" }}
+                />
+              )}
+              {(draft || cleanDraft) && <h3 className="full">Ảnh kết thúc ca</h3>}
               <CameraStamp
                 mode="out"
                 userName={user.name}
@@ -131,6 +148,7 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
               <dl className="kc-filed">
                 <dt>Bàn giao cho ca sau</dt><dd>{filed.handover ?? "Không ghi"}</dd>
                 <dt>Việc chưa xong</dt><dd>{filed.unfinished ?? "Không ghi"}</dd>
+                {cleaner && <><dt>Vật tư, đồ dùng sắp hết</dt><dd>{filed.supplies ?? "Không ghi"}</dd><dt>Đồ khách để quên</dt><dd>{filed.lostItems ?? "Không ghi"}</dd></>}
               </dl>
             </details>
           )}
@@ -144,6 +162,8 @@ export default async function Attendance({ searchParams }: { searchParams: Promi
           <div className="stat"><span className="lbl">Tăng ca</span><span className="v">{count("OVERTIME")}</span><span className="s">lần</span></div>
         </div>
       )}
+
+      {cleaner && <div style={{ marginBottom: 16 }}><InspectionPanel db={db} user={user} /></div>}
 
       <section className="panel">
         <header>
