@@ -50,7 +50,7 @@ export function readiness(r: RoomSchedule, s: ScheduleStay, now: Date): RoomRead
   if (t.state === "done") return { ready: true, label: "Đã dọn", tone: "ok" };
   if (t.outAt > now) return { ready: false, label: `Khách trước ra ${hmVN(t.outAt)}`, tone: "" };
   if (t.state === "doing") return { ready: false, label: "Đang dọn", tone: "fc" };
-  if (t.state === "none" || t.state === "missed") return { ready: false, label: "Chưa xác nhận dọn", tone: "warn" };
+  if (t.state === "none" || t.state === "unreported" || t.state === "missed") return { ready: false, label: "Chưa xác nhận dọn", tone: "warn" };
   return { ready: false, label: "Chưa dọn", tone: "warn" };
 }
 

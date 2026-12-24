@@ -897,6 +897,9 @@ fieldset legend { margin-bottom: 8px; }
 .cg-day b small { font-size: .72rem; color: var(--muted); font-weight: 500; }
 .cg-day-n { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .cg-day[data-weekend] > span.small { color: var(--neg); }
+.cg-day[data-past] { background: var(--surface-2); }
+.cg-day[data-past] b { color: var(--muted); }
+.sched-tools input.day-jump { flex: none; min-height: 40px; height: auto; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .9rem; width: 150px; }
 .cg-day[data-today] { background: var(--accent-soft); color: var(--accent); }
 .cg-day[data-today] > span.small, .cg-day[data-today] .cg-day-n { color: var(--accent); font-weight: 600; }
 .cg-group { width: max-content; min-width: 100%; }
@@ -956,6 +959,8 @@ fieldset legend { margin-bottom: 8px; }
   .cg-top .sched-tools > * { flex: none; }
   .cg-top .sched-seg a { padding: 4px 10px; min-height: 28px; font-size: .82rem; }
   .cg-top .month-step { padding: 2px; }
+  .sched-tools input.day-jump { font-size: 16px; }
+  .cg-top .sched-tools input.day-jump { min-height: 32px; padding: 2px 10px; }
   .cg-top .month-step .btn { width: 28px; height: 28px; }
   .cg-top + .clean-nav { margin-bottom: 8px; }
   .cg-props { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 8px; padding: 0 16px; gap: 6px; }

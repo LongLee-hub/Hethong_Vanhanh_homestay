@@ -26,10 +26,12 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
     if (e instanceof HttpError) return <div className="empty">{e.message}<Link className="btn" href="/don-dep/phong">Về danh sách phòng</Link></div>;
     throw e;
   }
-  const { task, propertyName, room, checklist, blocker } = data;
+  const { task, propertyName, roomName, room, checklist, blocker } = data;
   const closed = task.status === "DONE" || task.status === "CANCELLED";
   const state = room?.state ?? (task.status === "DONE" ? "done" : "todo");
-  const name = room?.roomName ?? task.title;
+  const name = roomName ?? task.title;
+  const dueDay = room?.checkoutOn ?? dayVN(task.dueAt);
+  const past = dueDay < D.todayVN();
   const photoItems = checklist.filter((c) => c.needPhoto);
   // Khung "Chụp liền": mọi mục bắt buộc ảnh theo thứ tự, kèm ảnh mẫu. Ảnh cũ là video thì không hiện ảnh nhỏ.
   const shootSlots: ShootSlot[] = shotPlan(checklist).map((s) => {
@@ -49,16 +51,18 @@ export default async function CleaningChecklist({ params }: { params: Promise<{ 
 
   return (
     <>
-      <Link className="clean-back" href={`/don-dep/phong?p=${task.propertyId}`}>← Phòng hôm nay</Link>
+      {past
+        ? <Link className="clean-back" href={`/don-dep/lich?v=ngay&p=${task.propertyId}&d=${dueDay}`}>← Lịch ngày {D.formatDateVN(dueDay)}</Link>
+        : <Link className="clean-back" href={`/don-dep/phong?p=${task.propertyId}`}>← Phòng hôm nay</Link>}
       <div className="topbar clean-head">
         <div className="clean-head-title">
           <h1>Phòng {name}</h1>
           <p className="small muted">
-            {propertyName}{room?.checkoutAt ? `, khách trả ${hmVN(room.checkoutAt)}` : ""}, hạn dọn {hmVN(task.dueAt)} {D.formatDateVN(room?.checkoutOn ?? D.todayVN())}.
-            {room?.nextCheckInAt ? ` Khách mới đến ${hmVN(room.nextCheckInAt)}${room.nextGuest ? ` (${room.nextGuest})` : ""}.` : " Hôm nay chưa có khách mới."}
+            {propertyName}{room?.checkoutAt ? `, khách trả ${hmVN(room.checkoutAt)}` : ""}, hạn dọn {hmVN(task.dueAt)} {D.formatDateVN(dueDay)}.
+            {room?.nextCheckInAt ? ` Khách mới đến ${hmVN(room.nextCheckInAt)}${room.nextGuest ? ` (${room.nextGuest})` : ""}.` : past ? "" : " Hôm nay chưa có khách mới."}
           </p>
         </div>
-        <span className={`pill ${state === "done" ? "ok" : state === "urgent" ? "bad" : state === "doing" ? "fc" : ""}`}>{STATE_LABEL[state]}</span>
+        <span className={`pill ${state === "done" ? "ok" : state === "urgent" ? "bad" : state === "doing" ? "fc" : ""}`}>{task.status === "CANCELLED" ? "Không báo xong" : STATE_LABEL[state]}</span>
       </div>
 
       {state === "urgent" && room?.minutesToCheckIn !== null && room && (

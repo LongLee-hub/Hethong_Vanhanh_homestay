@@ -6,6 +6,7 @@ import { properties } from "@/lib/db/schema";
 import { can } from "@/lib/auth/access";
 import { NoAccess } from "@/components/NoAccess";
 import { CleanGrid } from "@/components/CleanGrid";
+import { DayJump } from "@/components/DayJump";
 import { requireUser } from "@/lib/server";
 import { hmVN, dayVN, myShiftsToday, roomGrid, roomSchedule, STATE_LABEL, workablePropertyIds, type CleanTurn, type RoomSchedule, type ScheduleStay } from "@/lib/services/cleaning";
 import { gridRow } from "@/lib/services/cleaning-grid";
@@ -23,7 +24,7 @@ const at = (date: string, hm: string) => new Date(`${date}T${hm}:00+07:00`);
 const HOUR = 3600_000;
 const STATE: Record<CleanTurn["state"], [string, string]> = {
   done: [STATE_LABEL.done, "ok"], urgent: [STATE_LABEL.urgent, "bad"], doing: [STATE_LABEL.doing, "fc"], todo: [STATE_LABEL.todo, ""], missed: ["Quá giờ", "warn"],
-  upcoming: ["Sắp tới", ""], none: ["Chưa có việc dọn", "warn"],
+  upcoming: ["Sắp tới", ""], none: ["Chưa có việc dọn", "warn"], unreported: ["Không báo xong", ""],
 };
 const dur = (m: number) => (m <= 0 ? "Không còn thời gian" : m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ${m % 60 ? ` ${m % 60}` : ""}`);
 const kindOf = (t: CleanTurn) => `${t.outHourly ? "Theo giờ" : "Qua đêm"} → ${t.nextAt ? (t.nextHourly ? "Theo giờ" : "Qua đêm") : "Chưa có khách"}`;
@@ -32,6 +33,8 @@ const when = (d: Date, day: string) => (dayVN(d) === day ? hmVN(d) : `${dow(dayV
 const pctStyle = (a: number, b: number) => ({ left: `${(a * 100).toFixed(3)}%`, width: `${(Math.max(b - a, 0) * 100).toFixed(3)}%` });
 
 const SPANS = [7, 14, 30] as const;
+/** Lưới luôn kèm mấy ngày trước ngày đang xem: kéo sang trái là thấy, không phải bấm ‹. */
+const PAST_DAYS = 7;
 
 export default async function CleaningCalendar({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const user = await requireUser();
@@ -44,7 +47,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
   const props = workable.length ? await db.select({ id: properties.id, name: properties.name }).from(properties).where(inArray(properties.id, workable)).orderBy(asc(properties.name)) : [];
   if (!props.length) return <NoAccess />;
   const pid = props.some((p) => p.id === sp.p) ? sp.p : (shifts[0]?.propertyId ?? props[0].id);
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? "") ? sp.d : today;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? "") && !Number.isNaN(Date.parse(sp.d)) ? sp.d : today;
   const manage = can(user, "editChecklist");
   if (sp.v === "ngay") return <DayPage user={user} props={props} pid={pid} day={day} today={today} now={now} manage={manage} />;
 
@@ -52,7 +55,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
   const n = SPANS.find((x) => String(x) === sp.n) ?? 14;
   const only = props.some((p) => p.id === sp.c) ? sp.c : null;
   const shown = only ? props.filter((p) => p.id === only) : props;
-  const days = D.eachDay(day, D.addDays(day, n - 1));
+  const days = D.eachDay(D.addDays(day, -PAST_DAYS), D.addDays(day, n - 1));
   const { byProperty } = await roomGrid(db, user, shown.map((p) => p.id), days[0], days[days.length - 1], now);
   const groups = shown.map((p) => ({ ...p, rows: (byProperty.get(p.id) ?? []).map((r) => gridRow(r, days)) })).filter((g) => g.rows.length);
   const link = (o: { d?: string; n?: number; c?: string | null }) => {
@@ -72,9 +75,10 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
         <div className="sched-tools">
           <div className="month-step">
             <Link className="btn" href={link({ d: D.addDays(day, -n) })} aria-label={`${n} ngày trước`}>‹</Link>
-            <Link className="step-label" href={link({ d: today })}>Hôm nay</Link>
+            <Link className="step-label" data-grid-focus={day === today || undefined} href={link({ d: today })}>Hôm nay</Link>
             <Link className="btn" href={link({ d: D.addDays(day, n) })} aria-label={`${n} ngày sau`}>›</Link>
           </div>
+          <DayJump day={day} href={link({ d: "DAY" })} />
           <nav className="sched-seg" aria-label="Số ngày">
             {SPANS.map((x) => <Link key={x} href={link({ n: x })} aria-current={x === n ? "page" : undefined}>{x} ngày</Link>)}
           </nav>
@@ -91,7 +95,7 @@ export default async function CleaningCalendar({ searchParams }: { searchParams:
           {props.map((p) => <Link key={p.id} className="chip" aria-pressed={p.id === only} href={link({ c: p.id })}>{p.name}</Link>)}
         </nav>
       )}
-      <CleanGrid groups={groups} days={days} today={today} now={now} dayLink={dayLink} />
+      <CleanGrid groups={groups} days={days} focus={day} today={today} now={now} dayLink={dayLink} />
     </>
   );
 }
@@ -114,9 +118,10 @@ async function DayPage({ user, props, pid, day, today, now, manage }: {
         <div className="sched-tools">
           <div className="month-step">
             <Link className="btn" href={link({ d: D.addDays(day, -1) })} aria-label="Ngày trước">‹</Link>
-            <Link className="step-label" href={link({ d: today })}>Hôm nay</Link>
+            <Link className="step-label" data-grid-focus={day === today || undefined} href={link({ d: today })}>Hôm nay</Link>
             <Link className="btn" href={link({ d: D.addDays(day, 1) })} aria-label="Ngày sau">›</Link>
           </div>
+          <DayJump day={day} href={link({ d: "DAY" })} />
           <nav className="sched-seg" aria-label="Kiểu xem">
             <Link href={`/don-dep/lich?d=${day}&c=${pid}`}>Lưới</Link>
             <Link href={link({})} aria-current="page">Theo giờ</Link>

@@ -398,6 +398,24 @@ describe("Lịch lưới phòng × ngày", () => {
     const q = await roomGrid(db, quan, ["KT", "LT"], d, d, now);
     expect([...q.byProperty.keys()]).toEqual(["KT"]);
   });
+
+  it("xem lại ngày đã qua: lượt đã xong, lượt bị tự đóng (vẫn mở được việc) và lượt không có việc dọn", async () => {
+    const s = schema;
+    const d = D.addDays(today, -20);
+    await db.insert(s.rooms).values({ id: "P901", propertyId: "KT", name: "P901", openedOn: "2026-01-01" });
+    const b = (id: string, from: number) => ({ id, source: "DAYLADAU" as const, propertyId: "KT", roomId: "P901", channel: "Airbnb", guestName: id, checkIn: D.addDays(d, from), checkOut: D.addDays(d, from + 1), checkInAt: vn("14:00", D.addDays(d, from)), checkOutAt: vn("11:00", D.addDays(d, from + 1)), status: "CONFIRMED" as const });
+    await db.insert(s.bookings).values([b("old-done", -1), b("old-closed", 0), b("old-none", 1)]);
+    const t = (id: string, bookingId: string, day: string) => ({ id, title: "Dọn P901", type: "CLEANING" as const, assignedById: mgr.id, propertyId: "KT", roomId: "P901", bookingId, dueAt: vn("14:00", day) });
+    await db.insert(s.tasks).values([
+      { ...t("t-done", "old-done", d), status: "DONE" },
+      { ...t("t-closed", "old-closed", D.addDays(d, 1)), status: "TODO" },
+    ]);
+    await closePassedCleaningTasks(db, today);
+    const { byProperty } = await roomGrid(db, quan, ["KT"], d, D.addDays(d, 2), now);
+    expect(byProperty.get("KT")!.find((r) => r.roomId === "P901")!.turns.map((x) => [x.bookingId, x.taskId, x.state])).toEqual([
+      ["old-done", "t-done", "done"], ["old-closed", "t-closed", "unreported"], ["old-none", null, "unreported"],
+    ]);
+  });
 });
 
 describe("Việc dọn khớp với đơn (lỗi PKB 12/12)", () => {

@@ -11,17 +11,18 @@ const at0 = (date: string) => new Date(`${date}T00:00:00+07:00`);
 export type TurnState = CleanTurn["state"];
 
 /** Trạng thái lượt dọn: chữ hiện trên ô và tông màu (khớp .pill / .cg-cell[data-tone]). */
-export const TURN_LOOK: Record<TurnState, { label: string; tone: "ok" | "fc" | "bad" | "warn" | "todo" | "soon" }> = {
+export const TURN_LOOK: Record<TurnState, { label: string; tone: "ok" | "fc" | "bad" | "warn" | "todo" | "soon" | "past" }> = {
   urgent: { label: "Dọn ngay", tone: "bad" },
   missed: { label: "Quá giờ", tone: "bad" },
   none: { label: "Chưa có việc", tone: "warn" },
+  unreported: { label: "Không báo xong", tone: "past" },
   todo: { label: "Chưa dọn", tone: "todo" },
   doing: { label: "Đang dọn", tone: "fc" },
   upcoming: { label: "Sắp tới", tone: "soon" },
   done: { label: "Đã xong", tone: "ok" },
 };
 // Ô có nhiều lượt dọn: hiện trạng thái cần để ý nhất
-const RANK: TurnState[] = ["urgent", "missed", "none", "todo", "doing", "upcoming", "done"];
+const RANK: TurnState[] = ["urgent", "missed", "none", "unreported", "todo", "doing", "upcoming", "done"];
 export const worstState = (ss: TurnState[]): TurnState | null => RANK.find((r) => ss.includes(r)) ?? null;
 
 /** Một lượt dọn trên ô ngày: giờ khách trả, giờ khách sau vào, trạng thái. */

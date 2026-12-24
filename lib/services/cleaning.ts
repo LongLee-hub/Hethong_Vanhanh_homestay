@@ -262,10 +262,11 @@ export async function cleaningTask(db: DB, user: SessionUser, taskId: string, no
   const board = (await boardFor(db, [t.propertyId], dayVN(t.dueAt) < D.todayVN(now) ? D.todayVN(now) : dayVN(t.dueAt), now)).get(t.propertyId) ?? [];
   const room = board.find((r) => r.taskId === t.id);
   const [p] = await db.select({ name: properties.name }).from(properties).where(eq(properties.id, t.propertyId)).limit(1);
+  const [rm] = t.roomId ? await db.select({ name: rooms.name }).from(rooms).where(eq(rooms.id, t.roomId)).limit(1) : [];
   const cl = (await db.select().from(checklistResults).where(eq(checklistResults.taskId, t.id)).limit(1))[0]?.results as ChecklistItem[] | undefined;
   const checklist = cl ?? [];
   return {
-    task: t, propertyName: p?.name ?? "", room, checklist,
+    task: t, propertyName: p?.name ?? "", roomName: room?.roomName ?? rm?.name ?? null, room, checklist,
     blocker: t.status === "DONE" ? null : completionBlocker(t.type, t.photoUrls, checklist),
   };
 }
@@ -457,7 +458,8 @@ export interface CleanTurn {
   /** Số phút từ lúc khách trả phòng tới hạn xong. */
   minutes: number | null;
   taskId: string | null;
-  state: CleanState | "upcoming" | "none";
+  /** "unreported": lượt của ngày đã qua mà không ai báo xong (việc bị tự đóng, hoặc hồi đó chưa có việc dọn). */
+  state: CleanState | "upcoming" | "none" | "unreported";
 }
 
 export interface RoomSchedule { roomId: string; roomName: string; stays: ScheduleStay[]; turns: CleanTurn[] }
@@ -493,7 +495,7 @@ async function schedulesFor(db: DB, propertyIds: string[], from: string, to: str
     db.select().from(bookings).where(and(inArray(bookings.propertyId, propertyIds), eq(bookings.status, "CONFIRMED"),
       lte(bookings.checkIn, D.addDays(to, 14)), gte(bookings.checkOut, D.addDays(from, -1)))),
     db.select({ id: rooms.id, propertyId: rooms.propertyId, name: rooms.name, closedOn: rooms.closedOn }).from(rooms).where(inArray(rooms.propertyId, propertyIds)).orderBy(asc(rooms.name)),
-    db.select().from(tasks).where(and(inArray(tasks.propertyId, propertyIds), eq(tasks.type, "CLEANING"), ne(tasks.status, "CANCELLED"),
+    db.select().from(tasks).where(and(inArray(tasks.propertyId, propertyIds), eq(tasks.type, "CLEANING"),
       gte(tasks.dueAt, at(D.addDays(from, -2), "00:00")), lt(tasks.dueAt, at(D.addDays(to, 15), "00:00")))),
     urgentMinutes(db),
     boardFor(db, propertyIds, today, now),
@@ -513,9 +515,11 @@ async function schedulesFor(db: DB, propertyIds: string[], from: string, to: str
       if (s.end < rangeStart || s.end >= rangeEnd) continue;
       const next = all.find((x) => x.bookingId !== s.bookingId && x.start >= s.end) ?? null;
       const deadline = next ? new Date(next.start.getTime() - buffer * 60_000) : null;
-      const t = ts.find((x) => x.bookingId === s.bookingId) ?? null;
       const outDay = dayVN(s.end);
-      const state: CleanTurn["state"] = !t ? (outDay > today ? "upcoming" : "none")
+      // Ngày đã qua: việc bị tự đóng vẫn mở xem lại được (checklist, ảnh đã chụp dở)
+      const t = ts.find((x) => x.bookingId === s.bookingId && x.status !== "CANCELLED")
+        ?? (outDay < today ? ts.find((x) => x.bookingId === s.bookingId && isAutoClosed(x)) : undefined) ?? null;
+      const state: CleanTurn["state"] = !t || t.status === "CANCELLED" ? (outDay > today ? "upcoming" : outDay < today ? "unreported" : "none")
         : t.status === "DONE" ? "done"
         : board.get(t.id) ?? (outDay > today ? "upcoming" : "todo");
       turns.push({
