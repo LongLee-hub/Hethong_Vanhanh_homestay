@@ -312,4 +312,28 @@ export async function investorForecast(db: DB, investorId: string, month: string
   };
 }
 
+/**
+ * Kết quả cả tháng ĐÃ QUA, cùng dạng với investorForecast để trang Tổng quan dùng chung.
+ * Lấy từ getSettlement nên luôn khớp mục Quyết toán: tháng đã khóa sổ đọc số đã lưu, không tính lại.
+ */
+export async function investorPastMonth(db: DB, user: SessionUser, investorId: string, month: string) {
+  const s = await getSettlement(db, user, investorId, month);
+  return {
+    locked: s.status === "LOCKED",
+    commonProvisional: s.commonProvisional,
+    lines: s.lines.map((l) => {
+      const actualCost = l.directCost + l.commonCostAlloc;
+      return { propertyId: l.propertyId, revenuePast: l.revenue, soldPast: l.soldNights, availableNights: l.availableNights, actualCost, revenueForecast: l.revenue, costForecast: actualCost };
+    }),
+    investorNet: s.investorNet,
+    actual: { revenue: s.totalRevenue, cost: s.totalDirectCost + s.totalCommonCost, vat: s.vat, fee: s.managementFee, pit: s.pit, investorNet: s.investorNet },
+  };
+}
+
+/** Tháng đầu tiên có doanh thu, để giới hạn chọn tháng ở Tổng quan. null = chưa có đơn nào. */
+export async function firstRevenueMonth(db: DB): Promise<D.Month | null> {
+  const [r] = await db.select({ d: bookingNights.nightDate }).from(bookingNights).orderBy(asc(bookingNights.nightDate)).limit(1);
+  return r ? D.monthOf(r.d) : null;
+}
+
 export { desc };

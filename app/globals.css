@@ -476,7 +476,7 @@ table.statement .month-list .month-item input[type=month] { min-width: 140px; }
    Điện thoại là màn chính: mỗi phòng một hàng to dễ bấm; "Dọn ngay" là mảng đỏ đặc duy nhất trên màn để không lẫn. */
 .seg .seg-link { display: inline-block; padding: 8px 16px; color: var(--muted); text-decoration: none; }
 .seg .seg-link[aria-pressed="true"] { background: var(--ink); color: var(--surface); font-weight: 600; }
-.month-step span.btn[aria-disabled] { opacity: .35; }
+.month-step span.btn[aria-disabled] { opacity: .35; min-width: 0; cursor: default; }
 .month-step .step-label { padding: 0 8px; font-size: .9rem; font-weight: 500; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .month-step .step-label[aria-current="page"] { color: var(--muted); }
 .clean-nav { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 12px; margin-bottom: 16px; overflow-x: auto; }

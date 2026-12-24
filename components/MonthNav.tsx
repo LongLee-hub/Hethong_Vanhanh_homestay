@@ -1,12 +1,17 @@
 import Link from "next/link";
 import * as D from "@/lib/domain";
 
-export function MonthNav({ month, path, extra = "" }: { month: string; path: string; extra?: string }) {
+/** `min`/`max`: tháng xa nhất và gần nhất được xem; tới giới hạn thì mũi tên mờ đi. Không truyền thì không giới hạn. */
+export function MonthNav({ month, path, extra = "", min, max }: { month: string; path: string; extra?: string; min?: string; max?: string }) {
   return (
     <div className="month-step">
-      <Link className="btn sm" href={`${path}?month=${D.prevMonth(month)}${extra}`} aria-label="Tháng trước">‹</Link>
+      {min && month <= min
+        ? <span className="btn sm" aria-disabled="true" aria-label="Không có tháng trước">‹</span>
+        : <Link className="btn sm" href={`${path}?month=${D.prevMonth(month)}${extra}`} aria-label="Tháng trước">‹</Link>}
       <span className="num">{D.formatMonthVN(month)}</span>
-      <Link className="btn sm" href={`${path}?month=${D.nextMonth(month)}${extra}`} aria-label="Tháng sau">›</Link>
+      {max && month >= max
+        ? <span className="btn sm" aria-disabled="true" aria-label="Không có tháng sau">›</span>
+        : <Link className="btn sm" href={`${path}?month=${D.nextMonth(month)}${extra}`} aria-label="Tháng sau">›</Link>}
     </div>
   );
 }
