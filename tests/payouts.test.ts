@@ -170,6 +170,16 @@ describe("Đồng bộ và đối soát payout", () => {
     expect(payouts[0].groups.map((g) => g.matchStatus)).toEqual(["MATCHED", "MATCHED"]);
   });
 
+  it("lượt đồng bộ sau tự tách lại email từng lỗi", async () => {
+    const [p] = await db.select().from(schema.airbnbPayouts);
+    await db.delete(schema.airbnbPayoutItems).where(eq(schema.airbnbPayoutItems.payoutId, p.id));
+    await db.update(schema.airbnbPayouts).set({ parseStatus: "FAILED", amount: 0 }).where(eq(schema.airbnbPayouts.id, p.id));
+    await syncPayouts(db, { client: fakeGmail([]).client, accessToken: token, decrypt: plain, today: "2026-10-22" });
+    const { payouts } = await payoutsForMonth(db, invA, "2026-10", "2026-10-21");
+    expect(payouts[0]).toMatchObject({ amount: 2_335_042, parseStatus: "OK" });
+    expect(payouts[0].groups.map((g) => g.matchStatus)).toEqual(["MATCHED", "MATCHED"]);
+  });
+
   it("Gmail lỗi (thu hồi quyền) ghi trạng thái lỗi, không làm hỏng lượt đồng bộ", async () => {
     const sum = await syncPayouts(db, { client: fakeGmail([]).client, accessToken: async () => { throw new Error("Google từ chối quyền truy cập (invalid_grant) — cần kết nối lại Gmail"); }, decrypt: plain });
     expect(sum.errors[0].message).toMatch(/invalid_grant/);

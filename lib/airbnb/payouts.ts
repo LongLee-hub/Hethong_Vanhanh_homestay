@@ -283,6 +283,7 @@ export async function syncPayouts(db: DB, opts: PayoutSyncDeps & { accountIds?: 
 
   sum.bookings = codes.size;
   const investorIds = [...new Set(accounts.map((a) => a.investorId))];
+  createdIds.push(...(await healPayouts(db, investorIds)));
   // Đọc lùi: đối soát đúng các email vừa thêm (có thể cũ hơn khoảng đối soát lại hằng ngày)
   sum.matched = opts.backfill
     ? createdIds.length ? await matchPayouts(db, { payoutIds: createdIds }) : 0
@@ -490,12 +491,11 @@ async function rematchBookings(db: DB, bookingIds: string[]) {
   if (ps.length) await matchPayouts(db, { payoutIds: ps.map((p) => p.id) });
 }
 
-/** Tách lại một email đã lưu (sau khi sửa bộ tách), rồi đối soát lại. */
-export async function reparsePayout(db: DB, user: SessionUser, payoutId: string) {
-  const [p] = await db.select().from(airbnbPayouts).where(eq(airbnbPayouts.id, payoutId)).limit(1);
-  if (!p) throw notFound("Không tìm thấy payout");
-  await requireManage(db, user, p.investorId);
-  const parsed = parsePayoutEmail({ subject: p.subject ?? "", text: p.bodyText ?? "", payDate: p.payoutDate });
+type PayoutRow = typeof airbnbPayouts.$inferSelect;
+const parseStored = (p: PayoutRow) => parsePayoutEmail({ subject: p.subject ?? "", text: p.bodyText ?? "", payDate: p.payoutDate });
+
+/** Ghi lại kết quả tách của một email đã lưu. Trả các đơn đang gắn với dòng cũ để tính lại số lệch. */
+async function replaceParsed(db: DB, p: PayoutRow, parsed: ParsedPayout): Promise<string[]> {
   const affected = (await db.selectDistinct({ id: airbnbPayoutItems.bookingId }).from(airbnbPayoutItems).where(eq(airbnbPayoutItems.payoutId, p.id))).map((r) => r.id).filter((x): x is string => !!x);
   await db.delete(airbnbPayoutItems).where(eq(airbnbPayoutItems.payoutId, p.id));
   await db
@@ -506,6 +506,32 @@ export async function reparsePayout(db: DB, user: SessionUser, payoutId: string)
     })
     .where(eq(airbnbPayouts.id, p.id));
   if (parsed.items.length) await db.insert(airbnbPayoutItems).values(parsed.items.map((i) => ({ payoutId: p.id, ...i })));
+  return affected;
+}
+
+/**
+ * Mỗi lượt đồng bộ thử tách lại các email còn lỗi hoặc thiếu: sau khi bộ tách được sửa, email cũ tự đúng mà không phải
+ * bấm "Tách lại" từng cái. Chỉ ghi khi lần này tách được trọn vẹn. Trả id các email vừa sửa được.
+ */
+async function healPayouts(db: DB, investorIds: string[]): Promise<string[]> {
+  const rows = await db.select().from(airbnbPayouts).where(and(inArray(airbnbPayouts.investorId, investorIds), ne(airbnbPayouts.parseStatus, "OK")));
+  const healed: string[] = [], affected: string[] = [];
+  for (const p of rows) {
+    const parsed = parseStored(p);
+    if (!parsed.isPayout || parsed.status !== "OK") continue;
+    affected.push(...(await replaceParsed(db, p, parsed)));
+    healed.push(p.id);
+  }
+  await rematchBookings(db, affected);
+  return healed;
+}
+
+/** Tách lại một email đã lưu (sau khi sửa bộ tách), rồi đối soát lại. */
+export async function reparsePayout(db: DB, user: SessionUser, payoutId: string) {
+  const [p] = await db.select().from(airbnbPayouts).where(eq(airbnbPayouts.id, payoutId)).limit(1);
+  if (!p) throw notFound("Không tìm thấy payout");
+  await requireManage(db, user, p.investorId);
+  const affected = await replaceParsed(db, p, parseStored(p));
   await matchPayouts(db, { payoutIds: [p.id] });
   await rematchBookings(db, affected);
   await syncPayoutBookings(db, [p.investorId]);

@@ -13,6 +13,9 @@
 //
 // Tiền từng dòng là USD; VNĐ từng dòng = USD × (tổng VNĐ email ÷ tổng USD của chính email đó),
 // phần dư làm tròn dồn vào dòng có |USD| lớn nhất để tổng VNĐ khớp đúng số tiền email.
+//
+// Từ 15/12/2026 Airbnb đổi cách viết tiền: ký hiệu đứng sau số ("20,73 $ USD", "3.949.238 ₫ VND", có dấu cách
+// không ngắt). Bộ tách đọc cả hai kiểu. Dòng của khách trả bằng VNĐ ("₫517.074 VND") giữ nguyên số VNĐ, không quy đổi.
 
 export type LineType = string;
 
@@ -24,7 +27,7 @@ export interface ParsedPayoutItem {
   checkOut: string | null;
   listingName: string | null;
   listingId: string | null;
-  usdAmount: number; // USD của dòng, có thể âm (thuế khấu trừ)
+  usdAmount: number; // USD của dòng, có thể âm (thuế khấu trừ); 0 khi dòng ghi thẳng bằng VNĐ
   amount: number | null; // VNĐ phân bổ; null khi email không có tổng VNĐ
 }
 
@@ -68,7 +71,7 @@ export const mapTransactionType = (raw: string) => TYPE_MAP[raw] ?? raw;
  */
 export function parseMoney(v: string | number | null | undefined): number {
   if (typeof v === "number") return v;
-  let s = String(v ?? "").replace(/[^\d.,-]/g, "");
+  let s = String(v ?? "").replace(/−/g, "-").replace(/[^\d.,-]/g, "");
   if (!s) return 0;
   const neg = s.includes("-");
   s = s.replace(/-/g, "");
@@ -83,14 +86,15 @@ export function parseMoney(v: string | number | null | undefined): number {
   return neg ? -n : n;
 }
 
+/** Số tiền VNĐ, ký hiệu ₫ đứng trước hoặc sau số: "₫2.335.042 VND" | "2.335.042 ₫ VND". */
+const VND_NUM = String.raw`₫?\s*(\d[\d.,]*)\s*₫?\s*VND`;
+
 /** Tổng VNĐ: "Tổng số tiền đã chi trả: ₫2.335.042 VND". VNĐ không có phần lẻ nên bỏ mọi dấu phân cách. */
 export function extractTotalVND(body: string): number | null {
-  const pats = [/Tổng số tiền đã chi trả:?\s*₫?\s*([\d.,]+)\s*VND/i, /Total paid out:?\s*₫?\s*([\d.,]+)\s*VND/i, /₫\s*([\d.,]+)\s*VND/];
-  for (const p of pats) {
-    const m = body.match(p);
-    if (m) return Number(m[1].replace(/[.,]/g, "")) || null;
-  }
-  return null;
+  const m = body.match(new RegExp(String.raw`(?:Tổng số tiền đã chi trả|Total paid out):?\s*${VND_NUM}`, "i"))
+    // Dự phòng: số VNĐ đầu tiên trong email (dòng "Số tiền … đã được gửi đi"), bắt buộc có ký hiệu ₫
+    ?? body.match(/₫\s*(\d[\d.,]*)\s*VND/) ?? body.match(/(\d[\d.,]*)\s*₫\s*VND/);
+  return m ? Number(m[1].replace(/[.,]/g, "")) || null : null;
 }
 
 export function extractPayoutCode(body: string): string | null {
@@ -148,20 +152,28 @@ export function parseDateRangeStr(cinStr: string, coutStr: string, payDate: stri
 
 // ---------- Các dòng giao dịch ----------
 
-const AMT = /^-?\s?\$\s?[\d.,]+\s*USD$/i;
-const INLINE = /^(.+?)\s{2,}(-?\s?\$\s?[\d.,]+\s*USD)$/i;
+// "$16,30 USD" | "-$3,00 USD" | "20,73 $ USD" | "-2,90 $ USD" | "-₫31.168 VND" | "-31.168 ₫ VND"
+const MONEY = String.raw`[-−]?\s?(?:[$₫]\s?[-−]?\d[\d.,]*|\d[\d.,]*\s?[$₫])\s*(?:USD|VND)`;
+const AMT = new RegExp(`^${MONEY}$`, "i");
+const INLINE = new RegExp(String.raw`^(.+?)\s{2,}(${MONEY})$`, "i");
 const TYPE_DATES = /^(.+?)\s*[•·]\s*(\d{1,2}\/\d{1,2}\/\d{4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})$/;
 const LISTING = /^(.+?)\s*\((\d{10,})\)\s*$/;
 const CODE = /^[A-Z0-9]{6,12}$/;
 
+/** Một dòng giao dịch; vndAmount có giá trị khi Airbnb ghi dòng đó thẳng bằng VNĐ. */
+export type TransactionBlock = Omit<ParsedPayoutItem, "amount"> & { vndAmount: number | null };
+
+/** Số VNĐ có dấu; VNĐ không có phần lẻ nên bỏ mọi dấu phân cách. */
+const parseVnd = (v: string) => (/[-−]/.test(v) ? -1 : 1) * Number(v.replace(/\D/g, ""));
+
 /** Đọc phần "Chi tiết" → các dòng giao dịch (theo parseTransactionBlocks của script). */
-export function parseTransactionBlocks(body: string, payDate: string | null): Omit<ParsedPayoutItem, "amount">[] {
+export function parseTransactionBlocks(body: string, payDate: string | null): TransactionBlock[] {
   const section =
     body.match(/Chi ti[eế]t\s*\n([\s\S]*?)(?:Tổng số tiền đã chi trả|Total paid out)/i) ??
     body.match(/Details\s*\n([\s\S]*?)(?:Total paid out)/i);
   if (!section) return [];
   const lines = section[1].split("\n").map((l) => l.trim()).filter(Boolean);
-  const blocks: Omit<ParsedPayoutItem, "amount">[] = [];
+  const blocks: TransactionBlock[] = [];
 
   let i = 0;
   while (i < lines.length) {
@@ -195,7 +207,11 @@ export function parseTransactionBlocks(body: string, payDate: string | null): Om
     }
     if (i + 1 < lines.length && CODE.test(lines[i + 1])) { code = lines[i + 1]; i++; }
 
-    blocks.push({ confirmationCode: code, guestName: guest, lineType, checkIn, checkOut, listingName, listingId, usdAmount: parseMoney(amountStr) });
+    const isVnd = /VND$/i.test(amountStr!);
+    blocks.push({
+      confirmationCode: code, guestName: guest, lineType, checkIn, checkOut, listingName, listingId,
+      usdAmount: isVnd ? 0 : parseMoney(amountStr), vndAmount: isVnd ? parseVnd(amountStr!) : null,
+    });
     i++;
   }
   return blocks;
@@ -225,13 +241,17 @@ export function parsePayoutEmail(input: { subject: string; text: string; payDate
   const payoutCode = extractPayoutCode(body);
   const totalVnd = extractTotalVND(body);
   const blocks = parseTransactionBlocks(body, input.payDate ?? null);
-  const { vnd, rate } = allocateVnd(blocks.map((b) => b.usdAmount), totalVnd);
-  const items: ParsedPayoutItem[] = blocks.map((b, i) => ({ ...b, amount: vnd[i] }));
+  // Dòng ghi thẳng VNĐ giữ nguyên; phần còn lại của tổng chia cho các dòng USD
+  const usdBlocks = blocks.filter((b) => b.vndAmount === null);
+  const fixedVnd = blocks.reduce((s, b) => s + (b.vndAmount ?? 0), 0);
+  const { vnd, rate } = allocateVnd(usdBlocks.map((b) => b.usdAmount), totalVnd === null ? null : totalVnd - fixedVnd);
+  const items: ParsedPayoutItem[] = blocks.map(({ vndAmount, ...b }) => ({ ...b, amount: vndAmount ?? vnd.shift() ?? null }));
   const totalUsd = Math.round(blocks.reduce((s, b) => s + b.usdAmount, 0) * 100) / 100;
 
   const notes: string[] = [];
   if (totalVnd === null) notes.push("Không đọc được tổng VNĐ");
   if (!blocks.length) notes.push('Không đọc được phần "Chi tiết"');
+  if (blocks.length && !usdBlocks.length && totalVnd !== null && fixedVnd !== totalVnd) notes.push("Tổng các dòng không khớp tổng email");
   const noCode = items.filter((i) => !i.confirmationCode).length;
   if (noCode) notes.push(`${noCode} dòng không có mã đặt phòng`);
   const noDate = items.filter((i) => i.confirmationCode && !i.checkIn).length;

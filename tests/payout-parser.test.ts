@@ -37,6 +37,26 @@ describe("Tách email payout Airbnb", () => {
     expect(p.items[0]).toMatchObject({ lineType: "Tiền phòng", checkIn: "2026-12-20", checkOut: "2026-12-23", amount: 1_250_000 });
   });
 
+  // Kiểu viết Airbnb dùng từ 15/12/2026: ký hiệu sau số, dấu cách không ngắt (U+00A0) trước ký hiệu
+  it("ký hiệu tiền đứng sau số: 20,73 $ USD, 3.949.238 ₫ VND", () => {
+    const old = parsePayoutEmail({ subject: "", text: SAMPLE_VI, payDate: "2026-10-06" });
+    for (const sp of [" ", "\u00a0"]) {
+      const text = SAMPLE_VI.replace(/\$([\d.,]+)/g, `$1${sp}$$`).replace(/₫([\d.,]+)/g, `$1${sp}₫`);
+      expect(text).toContain(`${sp}$ USD`);
+      expect(text).toContain(`2.335.042${sp}₫ VND`);
+      expect(parsePayoutEmail({ subject: "", text, payDate: "2026-10-06" })).toEqual(old);
+    }
+  });
+
+  it("dòng ghi thẳng bằng VNĐ giữ nguyên số tiền, cả hai kiểu viết", () => {
+    const mk = (f: (n: string) => string) => ["Chi tiết", ...[["-", "31.168", "vn_income_tax_withholding"], ["-", "31.168", "vn_vat_withholding"], ["", "517.074", "Nơi lưu trú"]].flatMap(([sign, n, t]) => [`Khach A   ${sign}${f(n)} VND`, `${t} • 6/12/2026 - 15/12/2026`, "NTG202@Old (1831611261808871735)", "HMVND00001"]), `Tổng số tiền đã chi trả:   ${f("454.738")} VND`].join("\n");
+    for (const f of [(n: string) => `₫${n}`, (n: string) => `${n}\u00a0₫`]) {
+      const p = parsePayoutEmail({ subject: "", text: mk(f), payDate: "2026-12-13" });
+      expect(p).toMatchObject({ status: "OK", amount: 454_738, totalUsd: 0, exchangeRate: null });
+      expect(p.items.map((i) => i.amount)).toEqual([-31_168, -31_168, 517_074]);
+    }
+  });
+
   it("bỏ qua email không có dòng tổng chi trả (xác nhận đặt phòng, nhắc cập nhật…)", () => {
     const p = parsePayoutEmail({ subject: "Payout update", text: "Reservation confirmed HMABCD1234 $80,00 USD" });
     expect(p.isPayout).toBe(false);
