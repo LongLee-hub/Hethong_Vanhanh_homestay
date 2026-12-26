@@ -11,7 +11,7 @@ import { allowedPropertyIds, assertPropertyAccess, type SessionUser } from "../l
 import { saveManualBooking, upsertBooking } from "../lib/services/bookings";
 import { approveExpenses, createExpense, setCommonFinalized } from "../lib/services/expenses";
 import { commonAllocation, commonCostBasis, getSettlement, lockSettlement, paybackForInvestor, unlockSettlement } from "../lib/services/settlement";
-import { importListingOrders, SYNC_FULL_MAX_ORDERS, SYNC_MAX_ORDERS, syncBookings } from "../lib/dayladau/sync";
+import { importListingOrders, SYNC_FULL_MAX_ORDERS, SYNC_MAX_ORDERS, SYNC_QUICK_MAX_ORDERS, syncBookings } from "../lib/dayladau/sync";
 import { createRoom, listConnections, listingsForProperty, mapListingToRoom, saveDayladauAccount, saveInvestor, setPropertyAccount, testConnection, type InvestorInfo } from "../lib/dayladau/admin";
 import { liveOrdersForMonth } from "../lib/dayladau/live";
 import { deleteRoom, transferRoom } from "../lib/services/rooms";
@@ -425,6 +425,13 @@ describe("Quản trị kết nối Dayladau", () => {
     expect(asked).toEqual([SYNC_FULL_MAX_ORDERS, SYNC_MAX_ORDERS, SYNC_FULL_MAX_ORDERS]);
     const [a] = await db.select().from(schema.dayladauAccounts).where(eq(schema.dayladauAccounts.id, accB));
     expect(a.lastSyncStatus).toBe("OK");
+    // Lượt nhanh: chỉ đọc trang đơn mới nhất, không đọc đơn trên lịch
+    let calendarCalls = 0;
+    const quickClient = { ...client, listCalendar: async () => { calendarCalls++; return []; } };
+    const q = await syncBookings(db, { client: quickClient, today: "2026-09-30", decrypt: dec, accountIds: [accB], quick: true });
+    expect(asked.at(-1)).toBe(SYNC_QUICK_MAX_ORDERS);
+    expect(calendarCalls).toBe(0);
+    expect(q).toMatchObject({ created: 0, updated: 0 });
   });
 
   it("liệt kê listing đọc mọi trang đơn và giữ listing đã gắn dù không thấy đơn", async () => {
