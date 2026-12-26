@@ -6,7 +6,7 @@ import type { DB } from "../db";
 import { rowsOf } from "../db/rows";
 import { alerts, bookings, dayladauAccounts, investors, properties, rooms, syncRuns } from "../db/schema";
 import { decryptSecret, getAllSettings, notifyLark } from "../services/settings";
-import { sameTracked, upsertBooking, type BookingInput } from "../services/bookings";
+import { rawHashOf, sameTracked, upsertBooking, type BookingInput } from "../services/bookings";
 import { httpDayladauClient, type DayladauClient } from "./client";
 import { mapDayladauOrder, netOf } from "./mapping";
 import { mapCalendarReservation } from "./calendar";
@@ -30,16 +30,6 @@ export const SYNC_MAX_ORDERS = 300;
 /** Lần đồng bộ đầu của tài khoản (chưa có đơn nào trong hệ thống), khi Admin bấm "Lấy toàn bộ đơn cũ" hoặc lấy đơn theo tháng: lấy hết lịch sử. */
 export const SYNC_FULL_MAX_ORDERS = 5000;
 // API không lọc được theo ngày và đơn của một tháng có thể được tạo từ rất lâu, nên đồng bộ theo tháng cũng phải đọc toàn bộ lịch sử.
-
-/**
- * JSON để so dữ liệu gốc của đơn: khóa đã sắp xếp (jsonb không giữ thứ tự khóa), phần tử mảng cũng sắp xếp
- * (Dayladau trả items/bills theo thứ tự khác nhau giữa các lần gọi; cách map chỉ cộng tổng nên thứ tự không quan trọng).
- */
-function stableJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableJson).sort().join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(v ?? null);
-}
 
 /** Nơi chạy đồng bộ, ghi kèm cảnh báo lỗi: biết ngay lỗi do Vercel hay do một máy khác (máy tính, VPS cũ) đang trỏ vào DB thật. */
 function runOrigin(): string {
@@ -191,20 +181,29 @@ export async function syncBookings(
 
       // Đọc sẵn đơn đã có bằng vài truy vấn, chỉ mở transaction cho đơn mới hoặc có thay đổi.
       // Đơn y hệt lần trước (cả tên khách và dữ liệu gốc) chỉ cần cập nhật giờ đồng bộ, gộp thành từng lô.
-      const existing = new Map<string, Pick<typeof bookings.$inferSelect, "id" | "roomId" | "checkIn" | "checkOut" | "grossAmount" | "commissionAmount" | "netAmount" | "status" | "rentalType" | "guestName" | "channel" | "rawPayload">>();
+      // Dữ liệu gốc so bằng dấu raw_hash; chỉ đơn chưa có dấu (đơn cũ, lượt đầu sau khi thêm cột) mới phải đọc raw_payload.
+      type Prev = Pick<typeof bookings.$inferSelect, "id" | "roomId" | "checkIn" | "checkOut" | "grossAmount" | "commissionAmount" | "netAmount" | "status" | "rentalType" | "guestName" | "channel" | "rawHash">;
+      const existing = new Map<string, Prev>();
       for (const ids of chunks(todo.map((b) => b.externalId!))) {
         const rows = await db
-          .select({ id: bookings.id, externalId: bookings.externalId, roomId: bookings.roomId, checkIn: bookings.checkIn, checkOut: bookings.checkOut, grossAmount: bookings.grossAmount, commissionAmount: bookings.commissionAmount, netAmount: bookings.netAmount, status: bookings.status, rentalType: bookings.rentalType, guestName: bookings.guestName, channel: bookings.channel, rawPayload: bookings.rawPayload })
+          .select({ id: bookings.id, externalId: bookings.externalId, roomId: bookings.roomId, checkIn: bookings.checkIn, checkOut: bookings.checkOut, grossAmount: bookings.grossAmount, commissionAmount: bookings.commissionAmount, netAmount: bookings.netAmount, status: bookings.status, rentalType: bookings.rentalType, guestName: bookings.guestName, channel: bookings.channel, rawHash: bookings.rawHash })
           .from(bookings)
           .where(and(eq(bookings.source, "DAYLADAU"), inArray(bookings.externalId, ids)));
         for (const { externalId, ...r } of rows) existing.set(externalId!, r);
       }
+      const noHash = new Map<string, string>(); // id đơn chưa có dấu -> dấu tính từ raw_payload đang lưu
+      for (const ids of chunks([...existing.values()].filter((r) => !r.rawHash).map((r) => r.id))) {
+        for (const r of await db.select({ id: bookings.id, raw: bookings.rawPayload }).from(bookings).where(inArray(bookings.id, ids))) noHash.set(r.id, rawHashOf(r.raw) ?? "");
+      }
       const untouched: string[] = [];
+      const backfill: { id: string; hash: string }[] = [];
       for (const input of todo) {
         const prev = existing.get(input.externalId!);
         const next = { ...input, rentalType: input.rentalType ?? null } as typeof bookings.$inferSelect;
-        if (prev && sameTracked(prev, next) && prev.guestName === input.guestName && prev.channel === input.channel && stableJson(prev.rawPayload) === stableJson(input.rawPayload)) {
+        const hash = rawHashOf(input.rawPayload);
+        if (prev && sameTracked(prev, next) && prev.guestName === input.guestName && prev.channel === input.channel && hash && (prev.rawHash ?? noHash.get(prev.id)) === hash) {
           untouched.push(prev.id);
+          if (!prev.rawHash) backfill.push({ id: prev.id, hash });
           sum.unchanged++;
           continue;
         }
@@ -213,6 +212,9 @@ export async function syncBookings(
         sum.adjustments += r.adjustments.length;
       }
       for (const ids of chunks(untouched)) await db.update(bookings).set({ lastSyncedAt: new Date() }).where(inArray(bookings.id, ids));
+      for (const part of chunks(backfill)) {
+        await db.execute(sql`UPDATE bookings AS b SET raw_hash = v.h FROM (VALUES ${sql.join(part.map((x) => sql`(${x.id}, ${x.hash})`), sql`, `)}) AS v(id, h) WHERE b.id = v.id`);
+      }
       await backfillRoomOpenedOn(db, pids);
 
       for (const [key, u] of unmapped) {

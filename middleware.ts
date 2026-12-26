@@ -18,3 +18,9 @@ export function middleware(req: NextRequest) {
   h.set("x-loci-path", pathname + req.nextUrl.search);
   return NextResponse.next({ request: { headers: h } });
 }
+
+// Chỉ chạy middleware cho trang: file tĩnh của Next, ảnh icon và API vốn được cho qua ở trên, nên bỏ hẳn khỏi middleware
+// để mỗi lần tải trang không tốn thêm hàng chục lượt middleware (Vercel tính CPU cả phần này).
+export const config = {
+  matcher: ["/((?!api/|_next/static|_next/image|icons/|favicon.ico|manifest.webmanifest|sw.js|offline.html).*)"],
+};
