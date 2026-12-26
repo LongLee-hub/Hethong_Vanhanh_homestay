@@ -247,6 +247,24 @@ describe("Đồng bộ Dayladau (giả lập API)", () => {
     expect(r.created + r.updated).toBe(0);
   });
 
+  it("so dữ liệu gốc bằng dấu raw_hash; đơn cũ chưa có dấu thì lượt sau tự điền", async () => {
+    const ext = eq(schema.bookings.externalId, "DLD-1");
+    const [b] = await db.select().from(schema.bookings).where(ext);
+    expect(b.rawHash).toMatch(/^[0-9a-f]{40}$/);
+    // Đơn có từ trước khi thêm cột: chưa có dấu, vẫn tính là không đổi và được điền dấu
+    await db.update(schema.bookings).set({ rawHash: null }).where(ext);
+    expect(await syncBookings(db, { client, today: "2026-09-30", decrypt: (s) => s })).toMatchObject({ unchanged: 1, created: 0, updated: 0 });
+    expect((await db.select().from(schema.bookings).where(ext))[0].rawHash).toBe(b.rawHash);
+    // Dữ liệu gốc đổi thì dấu đổi theo; trả lại như cũ thì dấu về như cũ
+    const before = apiData;
+    apiData = [{ ...apiData[0], note: "đổi giờ nhận" } as (typeof apiData)[number], apiData[1]];
+    await syncBookings(db, { client, today: "2026-09-30", decrypt: (s) => s });
+    expect((await db.select().from(schema.bookings).where(ext))[0].rawHash).not.toBe(b.rawHash);
+    apiData = before;
+    await syncBookings(db, { client, today: "2026-09-30", decrypt: (s) => s });
+    expect((await db.select().from(schema.bookings).where(ext))[0].rawHash).toBe(b.rawHash);
+  });
+
   it("đơn không đổi chỉ cập nhật giờ đồng bộ; đổi tên khách vẫn được ghi", async () => {
     const ext = eq(schema.bookings.externalId, "DLD-1");
     await db.update(schema.bookings).set({ lastSyncedAt: new Date("2026-01-01") }).where(ext);

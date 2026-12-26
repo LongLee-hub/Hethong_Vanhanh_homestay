@@ -295,6 +295,13 @@
       "when": 1798128000000,
       "tag": "0040_supervisor_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798214400000,
+      "tag": "0041_booking_raw_hash",
+      "breakpoints": true
     }
   ]
 }

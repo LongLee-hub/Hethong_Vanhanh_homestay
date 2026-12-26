@@ -1,4 +1,5 @@
 // Ghi đơn đặt phòng: tạo lại đêm, ghi log, sinh điều chỉnh cho tháng đã khóa (Đặc tả 5.1, 5.6, 6).
+import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import * as D from "../domain";
 import type { DB } from "../db";
@@ -16,6 +17,24 @@ function snapshot(b: Pick<BookingRow, (typeof TRACKED)[number]>) {
 }
 
 /** Đơn mới không đổi gì ở các trường làm thay đổi doanh thu so với đơn cũ (cùng tiêu chí "unchanged" của upsertBooking). */
+/**
+ * JSON để so dữ liệu gốc của đơn: khóa đã sắp xếp (jsonb không giữ thứ tự khóa), phần tử mảng cũng sắp xếp
+ * (Dayladau trả items/bills theo thứ tự khác nhau giữa các lần gọi; cách map chỉ cộng tổng nên thứ tự không quan trọng).
+ */
+export function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).sort().join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v ?? null);
+}
+
+/**
+ * Dấu của dữ liệu gốc (cột raw_hash). Đồng bộ chỉ so dấu này, không phải đọc lại raw_payload (~5 KB/đơn, ~8 MB mỗi lượt)
+ * và so cả hai phía: phần đó tốn CPU Vercel nhiều nhất của mỗi lượt đồng bộ.
+ */
+export function rawHashOf(raw: unknown): string | null {
+  return raw == null ? null : createHash("sha1").update(stableJson(raw)).digest("hex");
+}
+
 export function sameTracked(prev: Pick<BookingRow, (typeof TRACKED)[number]>, next: Pick<BookingRow, (typeof TRACKED)[number]>) {
   return JSON.stringify(snapshot(prev)) === JSON.stringify(snapshot(next));
 }
@@ -71,15 +90,18 @@ export async function upsertBooking(db: DB, input: BookingInput, changedBy: stri
       if (input.source === "DAYLADAU") {
         // Giờ nhận/trả không ảnh hưởng doanh thu nhưng cần cho lịch dọn phòng: luôn cập nhật theo API
         await t.update(bookings).set({
-          lastSyncedAt: new Date(), rawPayload: input.rawPayload ?? prev.rawPayload, guestName: next.guestName, channel: next.channel,
+          lastSyncedAt: new Date(), rawPayload: input.rawPayload ?? prev.rawPayload, rawHash: input.rawPayload === undefined ? prev.rawHash : rawHashOf(input.rawPayload ?? prev.rawPayload),
+          guestName: next.guestName, channel: next.channel,
           checkInAt: input.checkInAt === undefined ? prev.checkInAt : input.checkInAt, checkOutAt: input.checkOutAt === undefined ? prev.checkOutAt : input.checkOutAt,
         }).where(eq(bookings.id, id));
       }
       return { bookingId: id, action: "unchanged" as const, adjustments: [] };
     }
 
-    if (prev) await t.update(bookings).set({ ...input, id }).where(eq(bookings.id, id));
-    else await t.insert(bookings).values({ ...input, id });
+    // raw_hash luôn đi cùng raw_payload: mọi lần ghi đơn đều qua hàm này
+    const rawHash = input.rawPayload === undefined ? prev?.rawHash ?? null : rawHashOf(input.rawPayload);
+    if (prev) await t.update(bookings).set({ ...input, id, rawHash }).where(eq(bookings.id, id));
+    else await t.insert(bookings).values({ ...input, id, rawHash });
 
     await t.insert(bookingChangeLogs).values({ bookingId: id, changedBy, reason: reason ?? null, before: prev ? snapshot(prev) : null, after: snapshot(next) });
 
