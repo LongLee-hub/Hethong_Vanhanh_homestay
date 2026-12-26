@@ -29,6 +29,11 @@ export interface SyncSummary {
 export const SYNC_MAX_ORDERS = 300;
 /** Lần đồng bộ đầu của tài khoản (chưa có đơn nào trong hệ thống), khi Admin bấm "Lấy toàn bộ đơn cũ" hoặc lấy đơn theo tháng: lấy hết lịch sử. */
 export const SYNC_FULL_MAX_ORDERS = 5000;
+/**
+ * Lượt nhanh (lịch dày, vài phút/lần): chỉ đọc trang đơn mới tạo nhất của mỗi tài khoản để đơn vừa đặt lên app sớm.
+ * Bỏ đơn tạo tay trên lịch và bước dò đơn biến mất; các phần đó để lượt đầy đủ (30 phút/lần) làm.
+ */
+export const SYNC_QUICK_MAX_ORDERS = 100;
 // API không lọc được theo ngày và đơn của một tháng có thể được tạo từ rất lâu, nên đồng bộ theo tháng cũng phải đọc toàn bộ lịch sử.
 
 /** Nơi chạy đồng bộ, ghi kèm cảnh báo lỗi: biết ngay lỗi do Vercel hay do một máy khác (máy tính, VPS cũ) đang trỏ vào DB thật. */
@@ -56,6 +61,8 @@ export async function syncBookings(
     client?: DayladauClient; today?: string; decrypt?: (s: string) => string; investorIds?: string[]; accountIds?: string[]; maxOrders?: number; full?: boolean; month?: string;
     /** Chỉ ghi đơn của các listing này (mã hoặc tên), đọc toàn bộ lịch sử. Dùng khi vừa gắn listing vào phòng. */
     listingKeys?: string[];
+    /** Lượt nhanh: xem SYNC_QUICK_MAX_ORDERS. */
+    quick?: boolean;
   } = {},
 ): Promise<SyncSummary> {
   const client = opts.client ?? httpDayladauClient;
@@ -65,6 +72,7 @@ export async function syncBookings(
   const [run] = await db.insert(syncRuns).values({}).returning();
   const sum: SyncSummary = { created: 0, updated: 0, unchanged: 0, skipped: 0, adjustments: 0, unmapped: [], errors: [] };
   const onlyListings = opts.listingKeys?.length ? new Set(opts.listingKeys) : null;
+  const quick = !!opts.quick && !opts.full && !opts.month && !onlyListings;
 
   // Gọi riêng từng tài khoản Dayladau đang bật; tài khoản chỉ đổ đơn vào các cơ sở đang dùng nó
   const conds = [eq(dayladauAccounts.active, true), eq(dayladauAccounts.payoutOnly, false)];
@@ -89,7 +97,7 @@ export async function syncBookings(
       const hasRooms = [...byListing.entries()].some(([k, r]) => k.startsWith(listingRef(acc.id, "")) && pids.includes(r.propertyId));
       // Tài khoản mới (đã gắn phòng nhưng chưa có đơn nào về) thì lấy toàn bộ đơn cũ, các lần sau chỉ lấy đơn mới nhất
       const first = hasRooms && !(await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.source, "DAYLADAU"), inArray(bookings.propertyId, pids))).limit(1)).length;
-      const maxOrders = opts.maxOrders ?? (opts.full || opts.month || onlyListings || first ? SYNC_FULL_MAX_ORDERS : SYNC_MAX_ORDERS);
+      const maxOrders = opts.maxOrders ?? (opts.full || opts.month || onlyListings || first ? SYNC_FULL_MAX_ORDERS : quick ? SYNC_QUICK_MAX_ORDERS : SYNC_MAX_ORDERS);
       const raws = await client.listBookings({ hostId: acc.hostId, token: decrypt(acc.tokenEncrypted), maxOrders });
       const seen: string[] = [];
       const unmapped = new Map<string, { name: string; count: number }>();
@@ -132,7 +140,7 @@ export async function syncBookings(
 
       // Đơn tạo tay trên lịch (thẻ Host): không có trong /orders, đọc riêng. Lỗi ở đây không chặn đồng bộ đơn.
       let calendarOk = false;
-      if (client.listCalendar) {
+      if (client.listCalendar && !(quick && !first)) {
         try {
           const vnMs = (d: string) => Date.parse(`${d}T00:00:00+07:00`);
           const [fromDay, toDay] = opts.month
@@ -195,6 +203,7 @@ export async function syncBookings(
       for (const ids of chunks([...existing.values()].filter((r) => !r.rawHash).map((r) => r.id))) {
         for (const r of await db.select({ id: bookings.id, raw: bookings.rawPayload }).from(bookings).where(inArray(bookings.id, ids))) noHash.set(r.id, rawHashOf(r.raw) ?? "");
       }
+      const createdHere = sum.created;
       const untouched: string[] = [];
       const backfill: { id: string; hash: string }[] = [];
       for (const input of todo) {
@@ -215,7 +224,7 @@ export async function syncBookings(
       for (const part of chunks(backfill)) {
         await db.execute(sql`UPDATE bookings AS b SET raw_hash = v.h FROM (VALUES ${sql.join(part.map((x) => sql`(${x.id}, ${x.hash})`), sql`, `)}) AS v(id, h) WHERE b.id = v.id`);
       }
-      await backfillRoomOpenedOn(db, pids);
+      if (!quick || sum.created > createdHere) await backfillRoomOpenedOn(db, pids);
 
       for (const [key, u] of unmapped) {
         sum.unmapped.push({ account: who, listing: u.name, count: u.count });
@@ -225,7 +234,7 @@ export async function syncBookings(
       // Đơn đã có nhưng không còn trả về từ API: không xóa, chỉ cảnh báo (chỉ xét đơn còn ở tương lai gần).
       // Chỉ xét cơ sở dùng tài khoản này: đơn của cơ sở dùng tài khoản khác không bao giờ có trong kết quả.
       // Chỉ kết luận được khi đã lấy hết đơn; chạm trần maxOrders thì đơn cũ vắng mặt là chuyện bình thường.
-      if (pids.length && raws.length < maxOrders && !onlyListings) {
+      if (pids.length && raws.length < maxOrders && !onlyListings && !quick) {
         const missing = await db
           .select({ id: bookings.id, externalId: bookings.externalId, propertyId: bookings.propertyId })
           .from(bookings)

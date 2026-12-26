@@ -187,7 +187,14 @@ export const bookings = pgTable(
     createdById: text("created_by_id"),
     lastSyncedAt: ts("last_synced_at"),
   },
-  (t) => [index("bookings_prop_checkin").on(t.propertyId, t.checkIn), index("bookings_room_checkin_at").on(t.roomId, t.checkInAt)],
+  (t) => [
+    index("bookings_prop_checkin").on(t.propertyId, t.checkIn),
+    index("bookings_room_checkin_at").on(t.roomId, t.checkInAt),
+    // Khách đến trong khoảng giờ của các cơ sở (bảng dọn phòng, cảnh báo dọn ngay): lọc theo cơ sở rồi giờ đến
+    index("bookings_prop_checkin_at").on(t.propertyId, t.checkInAt),
+    // Quyền xem ảnh chuyển khoản (lib/services/photos.ts)
+    index("bookings_transfer_proof").on(t.transferProofUrl).where(sql`${t.transferProofUrl} is not null`),
+  ],
 );
 
 export const nightKindEnum = pgEnum("night_kind", ["NIGHT", "HOURLY", "CANCEL_FEE"]);
@@ -288,7 +295,10 @@ export const expenses = pgTable(
     /** Dòng sao kê sinh ra khoản chi này (nếu ghi nhận từ sao kê). Một dòng chia nhiều tháng hạch toán → nhiều khoản cùng id. */
     bankTransactionId: text("bank_transaction_id"),
   },
-  (t) => [index("expenses_month_prop").on(t.month, t.propertyId), index("expenses_approval").on(t.approvalStatus), index("expenses_bank_txn").on(t.bankTransactionId)],
+  (t) => [
+    index("expenses_month_prop").on(t.month, t.propertyId), index("expenses_approval").on(t.approvalStatus), index("expenses_bank_txn").on(t.bankTransactionId),
+    index("expenses_receipt_urls").using("gin", t.receiptUrls),
+  ],
 );
 
 // ---------- Sao kê ngân hàng ----------
@@ -450,7 +460,12 @@ export const tasks = pgTable(
     recurrenceRule: text("recurrence_rule"),
     templateId: text("template_id"),
   },
-  (t) => [index("tasks_prop_status_due").on(t.propertyId, t.status, t.dueAt)],
+  (t) => [
+    index("tasks_prop_status_due").on(t.propertyId, t.status, t.dueAt),
+    // Bảng dọn phòng đọc việc CLEANING theo cơ sở và hạn dọn, không lọc trạng thái
+    index("tasks_prop_type_due").on(t.propertyId, t.type, t.dueAt),
+    index("tasks_photo_urls").using("gin", t.photoUrls),
+  ],
 );
 
 /**
@@ -494,7 +509,7 @@ export const areaChecks = pgTable(
     completedAt: ts("completed_at"),
     completedById: text("completed_by_id"),
   },
-  (t) => [uniqueIndex("area_checks_prop_date_area").on(t.propertyId, t.date, t.area)],
+  (t) => [uniqueIndex("area_checks_prop_date_area").on(t.propertyId, t.date, t.area), index("area_checks_photo_urls").using("gin", t.photoUrls)],
 );
 
 /** Sự cố cơ sở vật chất do nhân viên báo (thiếu chìa khoá, thiếu đồ, hỏng thiết bị…). Mở cho tới khi quản lý đóng. */
@@ -552,7 +567,11 @@ export const attendance = pgTable(
     checkedAt: ts("checked_at"),
     checkedById: text("checked_by_id"),
   },
-  (t) => [uniqueIndex("attendance_user_date_shift").on(t.userId, t.date, t.shift)],
+  (t) => [
+    uniqueIndex("attendance_user_date_shift").on(t.userId, t.date, t.shift),
+    index("attendance_photo").on(t.photoUrl).where(sql`${t.photoUrl} is not null`),
+    index("attendance_checkout_photo").on(t.checkOutPhotoUrl).where(sql`${t.checkOutPhotoUrl} is not null`),
+  ],
 );
 
 /** Lương tháng theo ca của từng nhân viên buồng phòng, admin đặt. 1 công = lương tháng ÷ (số ngày trong tháng − ngày nghỉ). */
@@ -585,16 +604,21 @@ export const settings = pgTable("settings", {
   value: text("value").notNull(),
 });
 
-export const alerts = pgTable("alerts", {
-  id: id(),
-  type: text("type").notNull(), // LOW_OCCUPANCY, TASK_OVERDUE, SYNC_FAILED, UNMAPPED_ROOM, LOCKED_MONTH_CHANGED
-  key: text("key").notNull().unique(), // chống tạo trùng cảnh báo đang mở
-  propertyId: text("property_id"),
-  month: text("month"),
-  message: text("message").notNull(),
-  createdAt: ts("created_at").notNull().defaultNow(),
-  resolvedAt: ts("resolved_at"),
-});
+export const alerts = pgTable(
+  "alerts",
+  {
+    id: id(),
+    type: text("type").notNull(), // LOW_OCCUPANCY, TASK_OVERDUE, SYNC_FAILED, UNMAPPED_ROOM, LOCKED_MONTH_CHANGED
+    key: text("key").notNull().unique(), // chống tạo trùng cảnh báo đang mở
+    propertyId: text("property_id"),
+    month: text("month"),
+    message: text("message").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    resolvedAt: ts("resolved_at"),
+  },
+  // Đóng cảnh báo đang mở theo loại (mỗi lượt cảnh báo dọn phòng, đồng bộ): chỉ quét cảnh báo chưa đóng
+  (t) => [index("alerts_open_type").on(t.type).where(sql`${t.resolvedAt} is null`)],
+);
 
 /** Điện thoại / trình duyệt đã bật nhận thông báo đẩy (Web Push) của một tài khoản. */
 export const pushSubscriptions = pgTable(

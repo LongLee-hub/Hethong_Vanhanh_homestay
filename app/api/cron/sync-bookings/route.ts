@@ -15,6 +15,8 @@ export const maxDuration = 300;
 // dự phòng và để bấm chạy tay, vì lịch GitHub thực tế chỉ chạy vài lần/ngày. Vercel gói Hobby chỉ cho cron 1 lần/ngày.
 // Bản nhẹ: chỉ lấy đơn + sinh việc dọn phòng hôm nay/ngày mai (đơn mới trong ngày cần có việc dọn để cảnh báo "Dọn ngay" chạy).
 // Đánh giá, tổng hợp tháng, cảnh báo chung vẫn chạy một lần lúc 6h ở /api/cron/sync.
+// ?quick=1: lượt nhanh vài phút/lần, chỉ đọc trang đơn mới tạo nhất (SYNC_QUICK_MAX_ORDERS ở lib/dayladau/sync.ts),
+// không có đơn mới hay đơn đổi thì không sinh lại việc dọn và không đọc trạng thái lịch.
 
 /** Một lượt đồng bộ khác (6h sáng, Admin bấm "Đồng bộ ngay", lịch khác) đang chạy thì bỏ qua lượt này. */
 const RUNNING_WINDOW_MS = 5 * 60_000;
@@ -41,10 +43,12 @@ export async function GET(req: Request) {
     .from(syncRuns)
     .where(and(isNull(syncRuns.finishedAt), gt(syncRuns.startedAt, new Date(Date.now() - RUNNING_WINDOW_MS))))
     .limit(1);
-  if (running.length) return NextResponse.json({ skipped: "Đang có lượt đồng bộ khác chạy", scheduler: await schedulerStatus(db) });
+  const quick = new URL(req.url).searchParams.get("quick") === "1";
+  if (running.length) return NextResponse.json({ skipped: "Đang có lượt đồng bộ khác chạy", scheduler: quick ? undefined : await schedulerStatus(db) });
 
-  const sync = await syncBookings(db);
+  const sync = await syncBookings(db, { quick });
+  if (quick && !sync.created && !sync.updated) return NextResponse.json({ sync });
   const today = D.todayVN();
   const cleaning = await generateCleaningTasks(db, today, D.addDays(today, 1)).catch((e: Error) => ({ error: e.message }));
-  return NextResponse.json({ sync, cleaning, scheduler: await schedulerStatus(db) });
+  return NextResponse.json({ sync, cleaning, scheduler: quick ? undefined : await schedulerStatus(db) });
 }
